@@ -22,7 +22,7 @@ node scripts/install.mjs
 
 ### 검증한 환경
 
-macOS 26.6.2(Apple Silicon), Ubuntu 24.04, Windows Server 2025에서 Node.js 24.22.3, Playwright 1.65.2, tsx 4.23.15로 새 설치와 MP4 생성을 확인했습니다. macOS에서는 FFmpeg 7.1을 썼으며 Node.js 22.23.5와 26.13.1에서도 회귀 테스트가 통과했어요. Ubuntu와 Windows 작업은 의존성과 Chromium을 새로 설치하고, PowerShell에서 쓸 수 있는 설치 스크립트와 Flow QA 실행 파일 재생을 확인한 뒤 합성 샘플 MP4를 남깁니다. [호환성 워크플로](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
+macOS 26.6.2(Apple Silicon)에서 Node.js 24.22.3, Playwright 1.65.2, tsx 4.23.15, FFmpeg 7.1로 새 설치와 MP4 생성을 확인했습니다. macOS의 Node.js 22.23.5와 26.13.1에서도 회귀 테스트가 통과했어요. 호환성 워크플로는 Ubuntu 24.04와 Windows Server 2025에서 Node.js 최소 지원 버전 세 가지를 각각 검사합니다. 새 의존성과 Chromium을 설치하고, PowerShell에서 쓸 수 있는 설치 스크립트와 Flow QA 실행 파일 재생을 확인한 뒤 합성 샘플 MP4를 FFprobe로 검증합니다. [호환성 실행 기록](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
 
 ## 샘플 녹화
 

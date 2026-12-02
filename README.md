@@ -22,7 +22,7 @@ To sign in before recording, install full Chromium with `npx playwright install 
 
 ### Verified setup
 
-Clean installation and MP4 generation passed with Node.js 24.22.3, Playwright 1.65.2, and tsx 4.23.15 on macOS 26.6.2 (Apple silicon), Ubuntu 24.04, and Windows Server 2025. The macOS run used FFmpeg 7.1, and the regression suite also passed on macOS with Node.js 22.23.5 and 26.13.1. The Ubuntu and Windows jobs install fresh dependencies and Chromium, exercise the PowerShell-compatible installer and the Flow QA archive path, and publish a synthetic sample MP4. [Compatibility workflow](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
+Clean installation and MP4 generation passed on macOS 26.6.2 (Apple silicon) with Node.js 24.22.3, Playwright 1.65.2, tsx 4.23.15, and FFmpeg 7.1. The regression suite also passed on macOS with Node.js 22.23.5 and 26.13.1. The compatibility workflow runs a clean install and records a synthetic sample MP4 on Ubuntu 24.04 and Windows Server 2025 at each of the three minimum Node.js versions. Each job installs fresh dependencies and Chromium, exercises the PowerShell-compatible installer and the Flow QA archive path, and verifies its MP4 with FFprobe. [Compatibility runs](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
 
 ## Reproduce a recording
 

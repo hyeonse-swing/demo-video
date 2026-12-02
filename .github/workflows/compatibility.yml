@@ -14,6 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
+        node: ['22.23.5', '24.22.3', '26.13.1']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -24,10 +25,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24.22.3'
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
       - name: Install locked dependencies
-        run: npm ci
+        run: |
+          node --version
+          npm ci
       - name: Install Chromium and Linux dependencies
         if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium --only-shell
@@ -61,6 +64,6 @@ jobs:
         run: node scripts/check-sample.mjs artifacts/demo-video-sample.mp4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: sample-${{ matrix.os }}
+          name: sample-${{ matrix.os }}-node-${{ matrix.node }}
           path: artifacts/demo-video-sample.mp4
           retention-days: 7
