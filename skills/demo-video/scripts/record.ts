@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sleep } from './human';
+import { assertSupportedNode } from './node-version.mjs';
 
 const DEFAULT_VIEWPORT = { width: 1440, height: 900 };
 
@@ -73,6 +74,7 @@ function loadCaptionStyles(overlayPath: string) {
 }
 
 export async function startRecording(opts: RecordingOptions) {
+  assertSupportedNode();
   const viewport = opts.viewport ?? DEFAULT_VIEWPORT;
   if (![viewport.width, viewport.height].every(n => Number.isInteger(n) && n >= 2)) {
     throw new Error('Recording viewport width and height must be integers of at least 2 pixels.');
@@ -125,10 +127,14 @@ export async function startRecording(opts: RecordingOptions) {
   return context;
 }
 
+async function ensureOverlay(page: Page) {
+  await page.waitForFunction(() => (window as any).__demo?.mount(), undefined, { timeout: 5000 });
+}
+
 // The caption stays visible through the action, until another caption replaces it.
 export const caption = async (page: Page, title: string, subtitle?: string, dwellMs = 2500) => {
   const recording = getRecording(page.context());
-  await page.locator('#__demo-root').waitFor({ state: 'attached' });
+  await ensureOverlay(page);
   const step = ++recording.step;
   const label = recording.stepLabel?.(step) ?? `Step ${step}`;
   await page.evaluate(([t, s, e]) => (window as any).__demo.caption(t, s, e), [title, subtitle, label]);
@@ -137,11 +143,14 @@ export const caption = async (page: Page, title: string, subtitle?: string, dwel
 
 export const clearCaption = (page: Page) => page.evaluate(() => (window as any).__demo?.caption(null));
 
-export const highlight = (page: Page, selector: string | null) =>
-  page.evaluate((s) => (window as any).__demo?.highlight(s), selector);
+export const highlight = async (page: Page, selector: string | null) => {
+  await ensureOverlay(page);
+  await page.evaluate((s) => (window as any).__demo.highlight(s), selector);
+};
 
 export const zoom = async (page: Page, selector: string | null, scale?: number) => {
-  await page.evaluate(([s, k]) => (window as any).__demo?.zoom(s, k), [selector, scale] as const);
+  await ensureOverlay(page);
+  await page.evaluate(([s, k]) => (window as any).__demo.zoom(s, k), [selector, scale] as const);
   await sleep(900);
 };
 

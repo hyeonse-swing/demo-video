@@ -1,5 +1,9 @@
 (() => {
-  if (window !== window.top || window.__demo) return;
+  if (window !== window.top) return;
+  if (window.__demo) {
+    window.__demo.mount?.();
+    return;
+  }
   const isolateCaptionText = window.__demoIsolateCaptionText === true;
 
   const css = `
@@ -10,7 +14,7 @@
     #__demo-cursor::before { content: ''; position: absolute; left: -19px; top: -19px; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--demo-primary, #2563eb) 35%, transparent); }
     #__demo-cursor svg { position: relative; }
     #__demo-cursor path { fill: var(--demo-fg, #111); stroke: var(--demo-bg, #fff); stroke-width: 1.5; }
-    .__demo-ripple { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 3px solid var(--demo-primary, #2563eb); animation: __demo-ripple 600ms ease-out forwards; }
+    #__demo-root .__demo-ripple { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 3px solid var(--demo-primary, #2563eb); animation: __demo-ripple 600ms ease-out forwards; }
     @keyframes __demo-ripple { to { transform: scale(4); opacity: 0; } }
     #__demo-ring { position: absolute; border: 4px solid var(--demo-primary, #2563eb); border-radius: 8px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--demo-primary, #2563eb) 30%, transparent), 0 0 18px color-mix(in srgb, var(--demo-primary, #2563eb) 45%, transparent); opacity: 0; transition: opacity 200ms; }
   `;
@@ -56,20 +60,42 @@
     return n;
   };
 
-  let root, cursor, ring, card, tracked = null;
+  let root, cursor, ring, card, layoutSheet, frame;
+  let tracked = null;
   const pos = { x: -50, y: -50 };
 
   function mount() {
-    if (root || !document.documentElement) return;
-    const style = document.createElement('style');
-    style.textContent = css;
+    const element = document.documentElement;
+    if (!element) return false;
+    if (root?.ownerDocument !== document) createOverlay();
+    if (!document.adoptedStyleSheets.includes(layoutSheet)) document.adoptedStyleSheets.push(layoutSheet);
+    if (root.parentNode !== element) {
+      // A popup may replace its initial document element after the init script runs.
+      element.appendChild(root);
+      place(pos.x, pos.y);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(tick);
+    }
+    return true;
+  }
+
+  function createOverlay() {
+    layoutSheet = new CSSStyleSheet();
+    layoutSheet.replaceSync(css);
     root = document.createElement('div');
     root.id = '__demo-root';
     if (isolateCaptionText) root.inert = true;
     for (const [k, v] of Object.entries(window.__demoBrand || {})) root.style.setProperty(`--demo-${k}`, v);
-    root.appendChild(style);
     cursor = el('div', '__demo-cursor', root);
-    cursor.innerHTML = '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M3 2l15 9-6.5 1.5L8 19z"/></svg>';
+    const svgNamespace = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNamespace, 'svg');
+    icon.setAttribute('viewBox', '0 0 22 22');
+    icon.setAttribute('width', '22');
+    icon.setAttribute('height', '22');
+    const path = document.createElementNS(svgNamespace, 'path');
+    path.setAttribute('d', 'M3 2l15 9-6.5 1.5L8 19z');
+    icon.appendChild(path);
+    cursor.appendChild(icon);
     ring = el('div', '__demo-ring', root);
     const captionHost = el('div', '__demo-caption-host', root);
     captionHost.dataset.theme = 'dark';
@@ -82,9 +108,7 @@
     card = el('article', '__demo-caption', shadow);
     card.className = 'hds-card';
     card.dataset.hdsSize = 'md';
-    document.documentElement.appendChild(root);
-    place(pos.x, pos.y);
-    requestAnimationFrame(tick);
+    tracked = null;
   }
 
   function place(x, y) {
@@ -116,7 +140,7 @@
       const inBottom = r && r.bottom > window.innerHeight - h - 36;
       card.classList.toggle('bottom', !!inTop && !inBottom);
     }
-    requestAnimationFrame(tick);
+    frame = requestAnimationFrame(tick);
   }
 
   function setRing(r, pad = 6) {
@@ -206,7 +230,7 @@
   window.addEventListener('mousemove', (e) => place(e.clientX, e.clientY), true);
   window.addEventListener('mousedown', (e) => ripple(e.clientX, e.clientY), true);
 
-  window.__demo = { place, highlight, caption, ripple, zoom };
+  window.__demo = { mount, place, highlight, caption, ripple, zoom };
 
   if (document.documentElement) mount();
   else document.addEventListener('readystatechange', mount);

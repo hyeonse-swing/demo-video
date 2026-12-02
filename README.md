@@ -1,31 +1,42 @@
 # Demo Video
 
-GitHub PR 또는 웹 URL에서 사용자 흐름을 녹화하고, 자막·클릭 강조·확대가 들어간 로컬 MP4를 만드는 Codex 스킬 프로젝트입니다.
-자막은 Hyeonse Design System의 다크 테마 Card와 Badge를 둥근 모서리로 표시합니다.
+**English** · [한국어](README.ko.md)
 
-## 설치
+Two Codex skills for recording a web flow as a captioned MP4 and saving reusable app setup. Start from a GitHub PR, a web URL, or a saved Flow QA run. Caption cards use Hyeonse Design System with rounded corners.
+
+## Install
+
+Use Node.js 22.23.5+, 24.22.3+, or 26.13.1+ within those LTS release lines. These minimums include the [November 2026 Node.js security fixes](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases). Recording requires Chromium, FFmpeg with libx264, and FFprobe. GitHub PR workflows also use Git and the GitHub CLI.
 
 ```sh
+git clone https://github.com/hyeonse-swing/demo-video.git
+cd demo-video
+npm ci
+npx playwright install chromium --only-shell
 ./scripts/install.sh
 ```
 
-`$CODEX_HOME/skills`에 설치합니다. `CODEX_HOME`이 없으면 `~/.codex/skills`를 사용합니다. 기존 설치를 업데이트할 때는 `./scripts/install.sh --update`로 이전 버전을 백업한 뒤 교체할 수 있습니다.
+The installer copies both skills into `~/.codex/skills` or the skill directory under `CODEX_HOME`. Run `./scripts/install.sh --update` to replace an existing copy and keep a backup. Set `DEMO_VIDEO_RUNTIME` to this checkout's absolute path to reuse its locked Playwright and tsx installation for Flow QA replay.
 
-녹화에는 Node.js 20 이상, Playwright Chromium, FFmpeg(`libx264` 포함), FFprobe가 필요합니다. GitHub PR에서 시작할 때는 `git`과 `gh`도 사용합니다. Codex는 [녹화 안내](skills/demo-video/references/recording.md)에 따라 작업 디렉터리에 실행 도구를 준비하거나 기존 도구를 재사용합니다.
+### Verified setup
 
-## 사용
+Clean installation and sample recording passed on macOS 26.6.2 (Apple silicon) with Node.js 24.22.3, Playwright 1.65.2, tsx 4.23.15, and FFmpeg 7.1. The regression suite also passed on Node.js 22.23.5 and 26.13.1. Native Windows and Linux runs are unverified.
 
-- **녹화** `$demo-video 이 PR의 변경 화면을 모바일 크기로 30초 안에 보여줘`
-- **URL 녹화** `$demo-video https://example.com에서 상품 상세를 여는 흐름을 녹화해줘`
-- **Flow QA 케이스 녹화** `$demo-video 이 Flow QA 실행 폴더의 TC-001을 영어 자막 영상으로 뽑아줘`
-- **앱 설정 생성** `$demo-video-profile 이 저장소의 고객 웹 데모 설정을 만들어줘`
+## Reproduce a recording
 
-Flow QA 케이스는 `suite.json`과 `qa-report.json` 두 파일로 연결합니다. Demo Video가 자체 Playwright로 웹 케이스를 다시 실행하고 MP4를 만듭니다. 영어 자막이 기본이고, 한국어는 `--lang ko`로 선택할 수 있습니다. [CLI 예제와 지원 범위](skills/demo-video/references/flow-qa.md)
+```sh
+npm run demo:sample -- ./demo-video-sample.mp4
+```
 
-앱 설정이 없는 환경에서는 저장소와 URL에서 직접 실행 방법을 찾습니다. 반복 녹화할 앱의 설정은 [앱 프로필 형식](skills/demo-video/references/app-profiles.md)에 맞춰 `~/.config/demo-video/profiles/`에 저장합니다. 앱별 문서와 설정은 각 사용자가 연결합니다.
+The sample starts a local order page with a strict Content Security Policy. The recording scrolls to an order, opens its details in a new tab, and returns to the original tab. The output is a 390×844 MP4 with English captions and click highlighting. Use `npm test` to check the first document in a site-opened tab, overlay layout under CSP, and the Node version floor.
 
-## 구성
+## Use in Codex
 
-- [demo-video](skills/demo-video/SKILL.md)에서 PR·URL 확인, 브라우저 녹화, MP4 합성, 영상 검증을 안내합니다.
-- [demo-video-profile](skills/demo-video-profile/SKILL.md)에서 로컬 앱 프로필을 작성합니다.
-- `scripts/install.sh`로 두 스킬을 함께 설치합니다.
+- `$demo-video Record this PR in a mobile viewport.`
+- `$demo-video Record the product detail flow at https://example.com.`
+- `$demo-video Record TC-001 from this saved Flow QA run.`
+- `$demo-video-profile Create a reusable profile for this app.`
+
+Flow QA replay uses `suite.json` and `qa-report.json` from an existing run. Captions default to English. Request Korean in your prompt or pass `--lang ko` to the replay script. [Flow QA replay](skills/demo-video/references/flow-qa.md)
+
+[Web recording](skills/demo-video/references/recording.md) · [GitHub PR setup](skills/demo-video/references/pull-request.md) · [App profiles](skills/demo-video/references/app-profiles.md)

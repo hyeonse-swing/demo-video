@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { assertSupportedNode } from './node-version.mjs';
 
 const profileDir = process.env.DEMO_VIDEO_PROFILE_DIR
   || join(homedir(), '.config', 'demo-video', 'profiles');
@@ -164,6 +165,7 @@ function main() {
 }
 
 try {
+  assertSupportedNode();
   console.log(JSON.stringify(main(), null, 2));
 } catch (error) {
   console.error(error.message);

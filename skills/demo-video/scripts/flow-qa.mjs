@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { assertSupportedNode } from './node-version.mjs';
 
 const usage = 'Usage: node flow-qa.mjs <run-directory> --case <id> --out <video.mp4> [--lang ko|en] [--dry-run]';
 const id = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
@@ -108,7 +109,7 @@ async function record(replay, output) {
   }
   const temporary = await mkdtemp(join(tmpdir(), 'demo-video-flow-qa-'));
   try {
-    await Promise.all(['flow-qa-replay.ts', 'record.ts', 'human.ts', 'overlay.js'].map((file) =>
+    await Promise.all(['flow-qa-replay.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs'].map((file) =>
       copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
     await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
     await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');
@@ -127,6 +128,7 @@ async function record(replay, output) {
 }
 
 try {
+  assertSupportedNode();
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
