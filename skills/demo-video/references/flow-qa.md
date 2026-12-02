@@ -1,13 +1,13 @@
 # Record a saved Flow QA case
 
-Use the run directory containing `suite.json` and `qa-report.json` and an explicit case ID. The script checks the saved snapshot hash, selects a case with an executed attempt, and replays it against the report's original URL using the installed Flow QA compiler and web engine. It writes the MP4 separately from the original run.
+Use the run directory containing `suite.json` and `qa-report.json` and an explicit case ID. These two files are the entire interface. Demo Video checks the saved snapshot hash, selects a case with an executed attempt, and replays its steps and checks against the saved URL with Demo Video's Playwright runtime. The Flow QA package is unnecessary on the recording machine.
 
 ```sh
 node "$DEMO_VIDEO_SKILL/scripts/flow-qa.mjs" \
   /path/to/workspace/.flowqa/runs/RUN_ID --case TC-001 --out /path/to/demo.mp4 --dry-run
 ```
 
-Set `DEMO_VIDEO_SKILL` to the installed `demo-video` skill directory. Add `--project /path/to/project` if the local `@ihyeon/flow-qa` install is outside the run directory's ancestors. Use Flow QA 0.12, its Chromium, and FFmpeg with `libx264`. The script finds the existing Demo Video FFmpeg runtime or uses PATH. `DEMO_VIDEO_FFMPEG` can provide an explicit binary path.
+Set `DEMO_VIDEO_SKILL` to the installed `demo-video` skill directory. Use the Playwright, Chromium, tsx, and FFmpeg setup in [recording](recording.md). The script defaults to `~/.cache/demo-video/runtime/`. Set `DEMO_VIDEO_RUNTIME` to a different directory containing the Playwright and tsx install, or `DEMO_VIDEO_FFMPEG` to an explicit FFmpeg binary.
 
 Confirm the target, case, and test data are fit for a new execution, including any writes. Omit `--dry-run` to record. Use deterministic web steps with a reproducible starting state. The replay opens a fresh browser context and uses the original target URL, with zero retries. Restore any required test data before recording and use a shareable test account where applicable.
 

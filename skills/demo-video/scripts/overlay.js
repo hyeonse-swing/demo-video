@@ -1,5 +1,6 @@
 (() => {
   if (window !== window.top || window.__demo) return;
+  const isolateCaptionText = window.__demoIsolateCaptionText === true;
 
   // The caption is an inverted card: brand fg as its surface, brand bg as its text, primary as its accent.
   const css = `
@@ -18,6 +19,7 @@
     #__demo-caption i { display: block; margin-bottom: 4px; font-style: normal; font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--demo-primary, #2563eb); }
     #__demo-caption b { display: block; font-size: clamp(18px, 5vw, 26px); font-weight: 700; }
     #__demo-caption span { display: block; margin-top: 6px; font-size: 16px; opacity: .8; }
+    #__demo-caption [data-demo-caption]::after { content: attr(data-demo-caption); }
   `;
 
   const el = (tag, id, parent) => {
@@ -36,6 +38,7 @@
     style.textContent = css;
     root = document.createElement('div');
     root.id = '__demo-root';
+    if (isolateCaptionText) root.inert = true;
     for (const [k, v] of Object.entries(window.__demoBrand || {})) root.style.setProperty(`--demo-${k}`, v);
     root.appendChild(style);
     cursor = el('div', '__demo-cursor', root);
@@ -101,9 +104,15 @@
     if (!card) return;
     if (!title) { card.classList.remove('on'); return; }
     card.innerHTML = '';
-    if (eyebrow) el('i', null, card).textContent = eyebrow;
-    el('b', null, card).textContent = title;
-    if (subtitle) el('span', null, card).textContent = subtitle;
+    function addText(tag, text) {
+      const node = el(tag, null, card);
+      // Keep the caption out of the app's text locators during QA replay.
+      if (isolateCaptionText) node.dataset.demoCaption = text;
+      else node.textContent = text;
+    }
+    if (eyebrow) addText('i', eyebrow);
+    addText('b', title);
+    if (subtitle) addText('span', subtitle);
     card.classList.add('on');
   }
 

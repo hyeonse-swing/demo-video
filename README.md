@@ -19,7 +19,7 @@ GitHub PR 또는 웹 URL에서 사용자 흐름을 녹화하고, 자막·클릭 
 - **Flow QA 케이스 녹화** `$demo-video 이 Flow QA 실행 폴더의 TC-001을 자막 영상으로 뽑아줘`
 - **앱 설정 생성** `$demo-video-profile 이 저장소의 고객 웹 데모 설정을 만들어줘`
 
-Flow QA 케이스는 저장된 실행 폴더에서 원래 단계를 다시 실행해 MP4로 만듭니다. [CLI 예제와 지원 범위](skills/demo-video/references/flow-qa.md)
+Flow QA 케이스는 `suite.json`과 `qa-report.json` 두 파일로 연결합니다. Demo Video가 자체 Playwright로 웹 케이스를 다시 실행하고 MP4를 만듭니다. [CLI 예제와 지원 범위](skills/demo-video/references/flow-qa.md)
 
 앱 설정이 없는 환경에서는 저장소와 URL에서 직접 실행 방법을 찾습니다. 반복 녹화할 앱의 설정은 [앱 프로필 형식](skills/demo-video/references/app-profiles.md)에 맞춰 `~/.config/demo-video/profiles/`에 저장합니다. 앱별 문서와 설정은 각 사용자가 연결합니다.
 

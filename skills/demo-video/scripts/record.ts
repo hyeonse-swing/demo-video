@@ -56,6 +56,8 @@ type RecordingOptions = {
   overlayPath: string;
   brand?: Record<string, string>;
   viewport?: { width: number; height: number };
+  isolateCaptionText?: boolean;
+  followPopups?: boolean;
 };
 
 export async function startRecording(opts: RecordingOptions) {
@@ -72,7 +74,9 @@ export async function startRecording(opts: RecordingOptions) {
   });
   try {
     // This runs in every new document, including tabs and popups.
-    await context.addInitScript({ content: `window.__demoBrand = ${JSON.stringify(opts.brand ?? {})};\n${overlay}` });
+    await context.addInitScript({
+      content: `window.__demoBrand = ${JSON.stringify(opts.brand ?? {})};\nwindow.__demoIsolateCaptionText = ${opts.isolateCaptionText === true};\n${overlay}`,
+    });
   } catch (error) {
     await context.close().catch(() => {});
     throw error;
@@ -91,6 +95,7 @@ export async function startRecording(opts: RecordingOptions) {
     const seg: Segment = { page, t0: Date.now(), cuts: [], open: null };
     recording.segments.push(seg);
     recording.byPage.set(page, seg);
+    if (opts.followPopups === false && recording.timeline.length) return;
     activate(page);
     page.on('close', () => {
       if (recording.finishing) return;
@@ -154,7 +159,7 @@ export async function finish(context: BrowserContext, outDir: string) {
   return path;
 }
 
-export function assemble(sidecarPath: string, output: string) {
+export function assemble(sidecarPath: string, output: string, ffmpeg = 'ffmpeg') {
   const sidecar: { file: string; start: number; end: number; cuts: Cut[] }[] = JSON.parse(readFileSync(sidecarPath, 'utf8'));
   const args: string[] = ['-y'];
   const filters: string[] = [];
@@ -180,5 +185,5 @@ export function assemble(sidecarPath: string, output: string) {
   filters.push(`${labels.join('')}concat=n=${n}:v=1:a=0[out]`);
   args.push('-filter_complex', filters.join(';'), '-map', '[out]',
     '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output);
-  execFileSync('ffmpeg', args, { stdio: 'inherit' });
+  execFileSync(ffmpeg, args, { stdio: 'inherit' });
 }
