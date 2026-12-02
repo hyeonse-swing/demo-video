@@ -18,9 +18,11 @@ node scripts/install.mjs
 
 The installer runs in PowerShell and Unix shells. It copies both skills into `~/.codex/skills` or the skill directory under `CODEX_HOME`. Run `node scripts/install.mjs --update` to replace an existing copy and keep a backup. On Linux, add `--with-deps` to the Chromium install command if the browser's system dependencies are missing. Set `DEMO_VIDEO_RUNTIME` to this checkout's absolute path to reuse its locked Playwright and tsx installation for Flow QA replay.
 
+To sign in before recording, install full Chromium with `npx playwright install chromium` and use the [sign-in handoff](skills/demo-video/references/recording.md#sign-in-before-recording).
+
 ### Verified setup
 
-Clean installation and sample recording passed on macOS 26.6.2 (Apple silicon) with Node.js 24.22.3, Playwright 1.65.2, tsx 4.23.15, and FFmpeg 7.1. The regression suite also passed on Node.js 22.23.5 and 26.13.1. Native Windows and Linux runs are unverified.
+Clean installation and MP4 generation passed with Node.js 24.22.3, Playwright 1.65.2, and tsx 4.23.15 on macOS 26.6.2 (Apple silicon), Ubuntu 24.04, and Windows Server 2025. The macOS run used FFmpeg 7.1, and the regression suite also passed on macOS with Node.js 22.23.5 and 26.13.1. The Ubuntu and Windows jobs install fresh dependencies and Chromium, exercise the PowerShell-compatible installer and the Flow QA archive path, and publish a synthetic sample MP4. [Compatibility workflow](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
 
 ## Reproduce a recording
 

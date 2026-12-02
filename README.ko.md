@@ -18,9 +18,11 @@ node scripts/install.mjs
 
 설치 스크립트는 PowerShell과 Unix 셸에서 실행할 수 있으며, 두 스킬을 `~/.codex/skills` 또는 `CODEX_HOME` 아래의 스킬 폴더에 복사합니다. 기존 스킬을 백업하고 교체하려면 `node scripts/install.mjs --update`를 실행하세요. Linux에서 브라우저 시스템 의존성이 빠져 있다면 Chromium 설치 명령에 `--with-deps`를 추가하세요. Flow QA 재실행에서 이 저장소의 Playwright와 tsx를 쓰려면 `DEMO_VIDEO_RUNTIME`에 저장소의 절대 경로를 지정하세요.
 
+녹화 전에 로그인하려면 `npx playwright install chromium`으로 전체 Chromium을 설치하고 [로그인 상태 전달 절차](skills/demo-video/references/recording.md#sign-in-before-recording)를 따르세요.
+
 ### 검증한 환경
 
-macOS 26.6.2(Apple Silicon)에서 Node.js 24.22.3, Playwright 1.65.2, tsx 4.23.15, FFmpeg 7.1로 새 설치와 샘플 녹화를 완료했습니다. 회귀 테스트는 Node.js 22.23.5와 26.13.1에서도 통과했어요. Windows 네이티브와 Linux 실행은 미검증입니다.
+macOS 26.6.2(Apple Silicon), Ubuntu 24.04, Windows Server 2025에서 Node.js 24.22.3, Playwright 1.65.2, tsx 4.23.15로 새 설치와 MP4 생성을 확인했습니다. macOS에서는 FFmpeg 7.1을 썼으며 Node.js 22.23.5와 26.13.1에서도 회귀 테스트가 통과했어요. Ubuntu와 Windows 작업은 의존성과 Chromium을 새로 설치하고, PowerShell에서 쓸 수 있는 설치 스크립트와 Flow QA 실행 파일 재생을 확인한 뒤 합성 샘플 MP4를 남깁니다. [호환성 워크플로](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
 
 ## 샘플 녹화
 

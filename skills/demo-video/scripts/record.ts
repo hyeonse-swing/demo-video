@@ -1,4 +1,4 @@
-import { chromium, type BrowserContext, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -52,8 +52,8 @@ export function activate(page: Page) {
   recording.stack.push(seg);
 }
 
+type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>;
 type RecordingOptions = {
-  profileDir: string;
   outDir: string;
   overlayPath: string;
   brand?: Record<string, string>;
@@ -61,7 +61,10 @@ type RecordingOptions = {
   isolateCaptionText?: boolean;
   followPopups?: boolean;
   stepLabel?: (step: number) => string;
-};
+} & (
+  | { profileDir: string; storageState?: never }
+  | { profileDir?: never; storageState: StorageState }
+);
 
 function loadCaptionStyles(overlayPath: string) {
   const directory = join(dirname(overlayPath), 'hds');
@@ -82,18 +85,25 @@ export async function startRecording(opts: RecordingOptions) {
 
   const overlay = readFileSync(opts.overlayPath, 'utf8');
   const captionStyles = loadCaptionStyles(opts.overlayPath);
-  const context = await chromium.launchPersistentContext(opts.profileDir, {
-    headless: true,
-    viewport,
-    recordVideo: { dir: opts.outDir, size: viewport },
-  });
+  const videoOptions = { viewport, recordVideo: { dir: opts.outDir, size: viewport } };
+  let browser: Browser | undefined;
+  let context: BrowserContext | undefined;
   try {
+    if (opts.storageState) {
+      browser = await chromium.launch({ headless: true });
+      const ownedBrowser = browser;
+      context = await browser.newContext({ ...videoOptions, storageState: opts.storageState });
+      context.once('close', () => { void ownedBrowser.close().catch(() => {}); });
+    } else {
+      context = await chromium.launchPersistentContext(opts.profileDir, { ...videoOptions, headless: true });
+    }
     // This runs in every new document, including tabs and popups.
     await context.addInitScript({
       content: `window.__demoBrand = ${JSON.stringify(opts.brand ?? {})};\nwindow.__demoIsolateCaptionText = ${opts.isolateCaptionText === true};\nwindow.__demoCaptionStyles = ${JSON.stringify(captionStyles)};\n${overlay}`,
     });
   } catch (error) {
-    await context.close().catch(() => {});
+    await context?.close().catch(() => {});
+    await browser?.close().catch(() => {});
     throw error;
   }
 
