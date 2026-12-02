@@ -1,7 +1,7 @@
 import { chromium, type BrowserContext, type Page } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { sleep } from './human';
 
 const DEFAULT_VIEWPORT = { width: 1440, height: 900 };
@@ -17,6 +17,7 @@ type Recording = {
   stack: Segment[];
   finishing: boolean;
   step: number;
+  stepLabel?: (step: number) => string;
 };
 
 const recordings = new WeakMap<BrowserContext, Recording>();
@@ -58,7 +59,18 @@ type RecordingOptions = {
   viewport?: { width: number; height: number };
   isolateCaptionText?: boolean;
   followPopups?: boolean;
+  stepLabel?: (step: number) => string;
 };
+
+function loadCaptionStyles(overlayPath: string) {
+  const directory = join(dirname(overlayPath), 'hds');
+  return ['tokens.css', 'components.css']
+    .map((file) => readFileSync(join(directory, file), 'utf8'))
+    .join('\n')
+    // HDS document-level tokens belong to the caption's shadow host.
+    .replace(/:root((?:\[[^\]]+\]|:not\([^)]*\))*)/g,
+      (_, qualifier: string) => qualifier ? `:host(${qualifier})` : ':host');
+}
 
 export async function startRecording(opts: RecordingOptions) {
   const viewport = opts.viewport ?? DEFAULT_VIEWPORT;
@@ -67,6 +79,7 @@ export async function startRecording(opts: RecordingOptions) {
   }
 
   const overlay = readFileSync(opts.overlayPath, 'utf8');
+  const captionStyles = loadCaptionStyles(opts.overlayPath);
   const context = await chromium.launchPersistentContext(opts.profileDir, {
     headless: true,
     viewport,
@@ -75,7 +88,7 @@ export async function startRecording(opts: RecordingOptions) {
   try {
     // This runs in every new document, including tabs and popups.
     await context.addInitScript({
-      content: `window.__demoBrand = ${JSON.stringify(opts.brand ?? {})};\nwindow.__demoIsolateCaptionText = ${opts.isolateCaptionText === true};\n${overlay}`,
+      content: `window.__demoBrand = ${JSON.stringify(opts.brand ?? {})};\nwindow.__demoIsolateCaptionText = ${opts.isolateCaptionText === true};\nwindow.__demoCaptionStyles = ${JSON.stringify(captionStyles)};\n${overlay}`,
     });
   } catch (error) {
     await context.close().catch(() => {});
@@ -89,6 +102,7 @@ export async function startRecording(opts: RecordingOptions) {
     stack: [],
     finishing: false,
     step: 0,
+    stepLabel: opts.stepLabel,
   };
   recordings.set(context, recording);
   const track = (page: Page) => {
@@ -116,7 +130,8 @@ export const caption = async (page: Page, title: string, subtitle?: string, dwel
   const recording = getRecording(page.context());
   await page.locator('#__demo-root').waitFor({ state: 'attached' });
   const step = ++recording.step;
-  await page.evaluate(([t, s, e]) => (window as any).__demo.caption(t, s, e), [title, subtitle, `Step ${step}`]);
+  const label = recording.stepLabel?.(step) ?? `Step ${step}`;
+  await page.evaluate(([t, s, e]) => (window as any).__demo.caption(t, s, e), [title, subtitle, label]);
   await sleep(dwellMs);
 };
 

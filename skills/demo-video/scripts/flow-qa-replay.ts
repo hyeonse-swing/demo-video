@@ -14,15 +14,41 @@ type Step =
   | { type: 'fill'; locator: Query; value: string }
   | { type: 'assertVisible'; locator: Query; visible: boolean }
   | { type: 'assertText'; locator: Query; expected: string; match: 'equals' | 'contains' };
-type Replay = { caseId: string; target: string; steps: Step[] };
+type Language = 'ko' | 'en';
+type Replay = { caseId: string; target: string; steps: Step[]; language: Language };
 
-const titles: Record<Step['type'], string> = {
-  open: '페이지 열기',
-  click: '항목 선택',
-  fill: '값 입력',
-  assertVisible: '요소 표시 상태 확인',
-  assertText: '화면 문구 확인',
-  assertUrl: '페이지 주소 확인',
+const copy: Record<Language, {
+  titles: Record<Step['type'], string>;
+  stepLabel: (step: number) => string;
+  passed: string;
+  failed: string;
+}> = {
+  ko: {
+    titles: {
+      open: '페이지 열기',
+      click: '항목 선택',
+      fill: '값 입력',
+      assertVisible: '요소 표시 상태 확인',
+      assertText: '화면 문구 확인',
+      assertUrl: '페이지 주소 확인',
+    },
+    stepLabel: (step) => step + '단계',
+    passed: '재실행 통과',
+    failed: '재실행 실패',
+  },
+  en: {
+    titles: {
+      open: 'Open page',
+      click: 'Select item',
+      fill: 'Enter value',
+      assertVisible: 'Check visibility',
+      assertText: 'Check screen text',
+      assertUrl: 'Check page URL',
+    },
+    stepLabel: (step) => 'Step ' + step,
+    passed: 'Replay passed',
+    failed: 'Replay failed',
+  },
 };
 const assertion = { timeout: 3000 };
 
@@ -55,19 +81,21 @@ async function runStep(page: Page, step: Step) {
 }
 
 async function replaySteps(page: Page, replay: Replay) {
+  const labels = copy[replay.language];
   const steps: Step[] = replay.steps[0].type === 'open' ? replay.steps
     : [{ type: 'open', url: new URL('/', replay.target).href }, ...replay.steps];
   for (const [index, step] of steps.entries()) {
-    if (step.type !== 'open') await caption(page, titles[step.type], replay.caseId, 700);
+    const title = labels.titles[step.type];
+    if (step.type !== 'open') await caption(page, title, replay.caseId, 700);
     try {
       await runStep(page, step);
     } catch {
-      await caption(page, '재실행 실패', replay.caseId + ' · ' + (index + 1) + '단계', 1200);
+      await caption(page, labels.failed, replay.caseId + ' · ' + labels.stepLabel(index + 1), 1200);
       return false;
     }
-    if (step.type === 'open') await caption(page, titles[step.type], replay.caseId, 700);
+    if (step.type === 'open') await caption(page, title, replay.caseId, 700);
   }
-  await caption(page, '재실행 통과', replay.caseId, 1200);
+  await caption(page, labels.passed, replay.caseId, 1200);
   return true;
 }
 
@@ -77,6 +105,7 @@ async function main() {
   const context = await startRecording({
     profileDir: 'profile', outDir: 'video', overlayPath: 'overlay.js',
     viewport: { width: 1280, height: 720 }, isolateCaptionText: true, followPopups: false,
+    stepLabel: copy[replay.language].stepLabel,
   });
   try {
     const page = context.pages()[0] ?? await context.newPage();

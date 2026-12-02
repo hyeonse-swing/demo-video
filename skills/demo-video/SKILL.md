@@ -5,7 +5,7 @@ description: Record a captioned web demo MP4 from a GitHub pull request, a web U
 
 # Demo Video
 
-Deliver a local MP4 showing the requested web flow and its visible result. Use the user's language for captions unless they specify another one.
+Deliver a local MP4 showing the requested web flow and its visible result. For PR and URL walkthroughs, use the user's language for captions unless they specify another one. Saved Flow QA replays default to English captions.
 
 ## Resolve the target
 

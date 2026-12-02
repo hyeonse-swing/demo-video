@@ -2,10 +2,10 @@
   if (window !== window.top || window.__demo) return;
   const isolateCaptionText = window.__demoIsolateCaptionText === true;
 
-  // The caption is an inverted card: brand fg as its surface, brand bg as its text, primary as its accent.
   const css = `
     #__demo-root, #__demo-root * { box-sizing: border-box; }
     #__demo-root { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; font-family: var(--demo-font, system-ui), system-ui, sans-serif; }
+    #__demo-caption-host { position: absolute; inset: 0; pointer-events: none; }
     #__demo-cursor { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -3px 0 0 -3px; transition: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
     #__demo-cursor::before { content: ''; position: absolute; left: -19px; top: -19px; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--demo-primary, #2563eb) 35%, transparent); }
     #__demo-cursor svg { position: relative; }
@@ -13,13 +13,40 @@
     .__demo-ripple { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 3px solid var(--demo-primary, #2563eb); animation: __demo-ripple 600ms ease-out forwards; }
     @keyframes __demo-ripple { to { transform: scale(4); opacity: 0; } }
     #__demo-ring { position: absolute; border: 4px solid var(--demo-primary, #2563eb); border-radius: 8px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--demo-primary, #2563eb) 30%, transparent), 0 0 18px color-mix(in srgb, var(--demo-primary, #2563eb) 45%, transparent); opacity: 0; transition: opacity 200ms; }
-    #__demo-caption { position: absolute; left: 50%; top: 16px; transform: translateX(-50%) translateY(-12px); width: max-content; max-width: 70%; padding: 16px clamp(16px, 4vw, 28px) 18px; overflow-wrap: anywhere; word-break: keep-all; border-radius: 14px; background: var(--demo-fg, #111); color: var(--demo-bg, #fff); border-left: 8px solid var(--demo-primary, #2563eb); box-shadow: 0 10px 32px rgba(0,0,0,.35); opacity: 0; transition: opacity 250ms, transform 250ms; }
-    #__demo-caption.bottom { top: auto; bottom: 36px; transform: translateX(-50%) translateY(12px); }
+  `;
+  const captionCss = `
+    #__demo-caption {
+      position: absolute;
+      left: 50%;
+      top: var(--space-4);
+      transform: translate(-50%, calc(-1 * var(--space-3)));
+      width: max-content;
+      max-width: min(560px, calc(100% - 2 * var(--space-4)));
+      display: grid;
+      justify-items: start;
+      gap: var(--space-2);
+      text-align: start;
+      overflow-wrap: anywhere;
+      background: var(--demo-fg, var(--surface-raised));
+      color: var(--demo-bg, var(--ink));
+      font-family: var(--demo-font, var(--font-sans));
+      border-inline-start: var(--space-1) solid var(--demo-primary, var(--accent-text));
+      box-shadow: var(--shadow-popover);
+      opacity: 0;
+      transition: opacity var(--duration-fast), transform var(--duration-fast);
+    }
+    #__demo-caption.bottom { top: auto; bottom: calc(var(--space-6) + var(--space-1)); transform: translate(-50%, var(--space-3)); }
     #__demo-caption.on { opacity: 1; transform: translateX(-50%); }
-    #__demo-caption i { display: block; margin-bottom: 4px; font-style: normal; font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--demo-primary, #2563eb); }
-    #__demo-caption b { display: block; font-size: clamp(18px, 5vw, 26px); font-weight: 700; }
-    #__demo-caption span { display: block; margin-top: 6px; font-size: 16px; opacity: .8; }
-    #__demo-caption [data-demo-caption]::after { content: attr(data-demo-caption); }
+    #__demo-caption .hds-badge {
+      font-family: inherit;
+      color: var(--demo-primary, var(--accent-text));
+      border-color: var(--demo-primary, var(--accent-text));
+    }
+    #__demo-caption h3 { margin: 0; line-height: 1.3; }
+    #__demo-caption p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-body); color: var(--demo-bg, var(--muted)); }
+    @media (prefers-reduced-motion: reduce) {
+      #__demo-caption { transition: none; }
+    }
   `;
 
   const el = (tag, id, parent) => {
@@ -44,7 +71,17 @@
     cursor = el('div', '__demo-cursor', root);
     cursor.innerHTML = '<svg viewBox="0 0 22 22" width="22" height="22"><path d="M3 2l15 9-6.5 1.5L8 19z"/></svg>';
     ring = el('div', '__demo-ring', root);
-    card = el('div', '__demo-caption', root);
+    const captionHost = el('div', '__demo-caption-host', root);
+    captionHost.dataset.theme = 'dark';
+    captionHost.dataset.corners = 'soft';
+    captionHost.setAttribute('aria-hidden', 'true');
+    const shadow = captionHost.attachShadow({ mode: 'closed' });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(window.__demoCaptionStyles + '\n' + captionCss);
+    shadow.adoptedStyleSheets = [sheet];
+    card = el('article', '__demo-caption', shadow);
+    card.className = 'hds-card';
+    card.dataset.hdsSize = 'md';
     document.documentElement.appendChild(root);
     place(pos.x, pos.y);
     requestAnimationFrame(tick);
@@ -103,16 +140,15 @@
   function caption(title, subtitle, eyebrow) {
     if (!card) return;
     if (!title) { card.classList.remove('on'); return; }
-    card.innerHTML = '';
-    function addText(tag, text) {
-      const node = el(tag, null, card);
-      // Keep the caption out of the app's text locators during QA replay.
-      if (isolateCaptionText) node.dataset.demoCaption = text;
-      else node.textContent = text;
+    card.replaceChildren();
+    if (eyebrow) {
+      const badge = el('span', null, card);
+      badge.className = 'hds-badge hds-badge--accent';
+      badge.dataset.hdsSize = 'sm';
+      badge.textContent = eyebrow;
     }
-    if (eyebrow) addText('i', eyebrow);
-    addText('b', title);
-    if (subtitle) addText('span', subtitle);
+    el('h3', null, card).textContent = title;
+    if (subtitle) el('p', null, card).textContent = subtitle;
     card.classList.add('on');
   }
 

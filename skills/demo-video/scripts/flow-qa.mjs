@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { copyFile, lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-const usage = 'Usage: node flow-qa.mjs <run-directory> --case <id> --out <video.mp4> [--dry-run]';
+const usage = 'Usage: node flow-qa.mjs <run-directory> --case <id> --out <video.mp4> [--lang ko|en] [--dry-run]';
 const id = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 const runId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const locators = new Set(['role', 'text', 'label', 'testId']);
@@ -110,6 +110,7 @@ async function record(replay, output) {
   try {
     await Promise.all(['flow-qa-replay.ts', 'record.ts', 'human.ts', 'overlay.js'].map((file) =>
       copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
+    await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
     await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');
     await writeFile(join(temporary, 'case.json'), JSON.stringify(replay), { mode: 0o600 });
     const run = spawnSync(process.execPath, [tsx, join(temporary, 'flow-qa-replay.ts')], {
@@ -128,7 +129,10 @@ async function record(replay, output) {
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { help: { type: 'boolean' }, case: { type: 'string' }, out: { type: 'string' }, 'dry-run': { type: 'boolean' } },
+    options: {
+      help: { type: 'boolean' }, case: { type: 'string' }, out: { type: 'string' },
+      lang: { type: 'string', default: 'en' }, 'dry-run': { type: 'boolean' },
+    },
   });
   if (values.help) {
     console.log(usage);
@@ -136,6 +140,7 @@ try {
     if (positionals.length !== 1 || !values.case || !id.test(values.case) || extname(values.out ?? '') !== '.mp4') {
       throw new Error(usage);
     }
+    if (values.lang !== 'ko' && values.lang !== 'en') throw new Error('Choose ko or en with --lang.');
     const output = resolve(values.out);
     if (await lstat(output).catch((error) => { if (error.code !== 'ENOENT') throw error; })) {
       throw new Error('Choose a new output path. A file already exists there.');
@@ -145,7 +150,7 @@ try {
     console.log('Flow QA ' + replay.originalRun + ' · ' + values.case + ' · ' + replay.target + ' · original ' + replay.originalStatus);
     if (!values['dry-run']) {
       process.umask(0o077);
-      const outcome = await record(replay, output);
+      const outcome = await record({ ...replay, language: values.lang }, output);
       console.log('Replay ' + outcome + ' · ' + output);
       if (outcome !== 'passed') process.exitCode = 2;
     }
