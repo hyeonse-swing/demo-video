@@ -1,0 +1,184 @@
+import { chromium, type BrowserContext, type Page } from 'playwright';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { sleep } from './human';
+
+const DEFAULT_VIEWPORT = { width: 1440, height: 900 };
+
+type Cut = { start: number; end: number };
+type Segment = { page: Page; t0: number; cuts: Cut[]; open: number | null; file?: string };
+type Span = { seg: Segment; start: number; end: number | null };
+
+type Recording = {
+  segments: Segment[];
+  byPage: WeakMap<Page, Segment>;
+  timeline: Span[];
+  stack: Segment[];
+  finishing: boolean;
+  step: number;
+};
+
+const recordings = new WeakMap<BrowserContext, Recording>();
+const elapsed = (seg: Segment) => (Date.now() - seg.t0) / 1000;
+
+function getRecording(context: BrowserContext) {
+  const recording = recordings.get(context);
+  if (!recording) throw new Error('Start recording this browser context first.');
+  return recording;
+}
+
+function drop(recording: Recording, seg: Segment) {
+  const index = recording.stack.indexOf(seg);
+  if (index >= 0) recording.stack.splice(index, 1);
+}
+
+function endActive(recording: Recording) {
+  const cur = recording.timeline.at(-1);
+  if (cur && cur.end === null) cur.end = elapsed(cur.seg);
+}
+
+export function activate(page: Page) {
+  const recording = getRecording(page.context());
+  const seg = recording.byPage.get(page);
+  if (!seg) throw new Error('Page is outside the recording.');
+  const cur = recording.timeline.at(-1);
+  if (cur?.seg === seg && cur.end === null) return;
+  endActive(recording);
+  recording.timeline.push({ seg, start: elapsed(seg), end: null });
+  drop(recording, seg);
+  recording.stack.push(seg);
+}
+
+type RecordingOptions = {
+  profileDir: string;
+  outDir: string;
+  overlayPath: string;
+  brand?: Record<string, string>;
+  viewport?: { width: number; height: number };
+};
+
+export async function startRecording(opts: RecordingOptions) {
+  const viewport = opts.viewport ?? DEFAULT_VIEWPORT;
+  if (![viewport.width, viewport.height].every(n => Number.isInteger(n) && n >= 2)) {
+    throw new Error('Recording viewport width and height must be integers of at least 2 pixels.');
+  }
+
+  const overlay = readFileSync(opts.overlayPath, 'utf8');
+  const context = await chromium.launchPersistentContext(opts.profileDir, {
+    headless: true,
+    viewport,
+    recordVideo: { dir: opts.outDir, size: viewport },
+  });
+  try {
+    // This runs in every new document, including tabs and popups.
+    await context.addInitScript({ content: `window.__demoBrand = ${JSON.stringify(opts.brand ?? {})};\n${overlay}` });
+  } catch (error) {
+    await context.close().catch(() => {});
+    throw error;
+  }
+
+  const recording: Recording = {
+    segments: [],
+    byPage: new WeakMap(),
+    timeline: [],
+    stack: [],
+    finishing: false,
+    step: 0,
+  };
+  recordings.set(context, recording);
+  const track = (page: Page) => {
+    const seg: Segment = { page, t0: Date.now(), cuts: [], open: null };
+    recording.segments.push(seg);
+    recording.byPage.set(page, seg);
+    activate(page);
+    page.on('close', () => {
+      if (recording.finishing) return;
+      drop(recording, seg);
+      if (recording.timeline.at(-1)?.seg !== seg) return;
+      endActive(recording);
+      const back = recording.stack.at(-1);
+      if (back) activate(back.page);
+    });
+  };
+  context.pages().forEach(track);
+  context.on('page', track);
+  return context;
+}
+
+// The caption stays visible through the action, until another caption replaces it.
+export const caption = async (page: Page, title: string, subtitle?: string, dwellMs = 2500) => {
+  const recording = getRecording(page.context());
+  await page.locator('#__demo-root').waitFor({ state: 'attached' });
+  const step = ++recording.step;
+  await page.evaluate(([t, s, e]) => (window as any).__demo.caption(t, s, e), [title, subtitle, `Step ${step}`]);
+  await sleep(dwellMs);
+};
+
+export const clearCaption = (page: Page) => page.evaluate(() => (window as any).__demo?.caption(null));
+
+export const highlight = (page: Page, selector: string | null) =>
+  page.evaluate((s) => (window as any).__demo?.highlight(s), selector);
+
+export const zoom = async (page: Page, selector: string | null, scale?: number) => {
+  await page.evaluate(([s, k]) => (window as any).__demo?.zoom(s, k), [selector, scale] as const);
+  await sleep(900);
+};
+
+export function cutStart(page: Page) {
+  const seg = getRecording(page.context()).byPage.get(page)!;
+  seg.open = (Date.now() - seg.t0) / 1000;
+}
+
+export function cutEnd(page: Page) {
+  const seg = getRecording(page.context()).byPage.get(page)!;
+  if (seg.open === null) return;
+  seg.cuts.push({ start: seg.open, end: (Date.now() - seg.t0) / 1000 });
+  seg.open = null;
+}
+
+export async function finish(context: BrowserContext, outDir: string) {
+  const recording = getRecording(context);
+  recording.finishing = true;
+  endActive(recording);
+  try {
+    for (const seg of recording.segments) seg.file = await seg.page.video()?.path();
+  } finally {
+    await context.close();
+  }
+  const sidecar = recording.timeline
+    .filter((s) => s.seg.file && s.end! > s.start)
+    .map((s) => ({ file: s.seg.file!, start: s.start, end: s.end!, cuts: s.seg.cuts }));
+  const path = join(outDir, 'cuts.json');
+  writeFileSync(path, JSON.stringify(sidecar, null, 2));
+  return path;
+}
+
+export function assemble(sidecarPath: string, output: string) {
+  const sidecar: { file: string; start: number; end: number; cuts: Cut[] }[] = JSON.parse(readFileSync(sidecarPath, 'utf8'));
+  const args: string[] = ['-y'];
+  const filters: string[] = [];
+  const labels: string[] = [];
+  let n = 0;
+  sidecar.forEach((seg, i) => {
+    args.push('-i', seg.file);
+    let from = seg.start;
+    const keep: [number, number][] = [];
+    for (const c of [...seg.cuts].sort((a, b) => a.start - b.start)) {
+      if (c.end <= from || c.start >= seg.end) continue;
+      if (c.start > from) keep.push([from, c.start]);
+      from = c.end;
+    }
+    if (from < seg.end) keep.push([from, seg.end]);
+    for (const [a, b] of keep) {
+      filters.push(`[${i}:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS,scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30,setsar=1[v${n}]`);
+      labels.push(`[v${n}]`);
+      n++;
+    }
+  });
+  if (!n) throw new Error('The recording has no playable spans after applying cuts.');
+  filters.push(`${labels.join('')}concat=n=${n}:v=1:a=0[out]`);
+  args.push('-filter_complex', filters.join(';'), '-map', '[out]',
+    '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output);
+  execFileSync('ffmpeg', args, { stdio: 'inherit' });
+}

@@ -1,0 +1,6 @@
+node_modules/
+.flowqa/
+.env*
+*.mp4
+*.webm
+.DS_Store

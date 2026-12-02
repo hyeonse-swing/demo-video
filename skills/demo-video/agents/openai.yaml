@@ -1,0 +1,4 @@
+interface:
+  display_name: "Demo Video"
+  short_description: "PR 링크나 URL에서 자막이 있는 웹 데모 영상 녹화"
+  default_prompt: "$demo-video로 이 PR의 변경 화면을 자막이 있는 짧은 MP4로 녹화해줘."

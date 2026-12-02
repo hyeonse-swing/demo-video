@@ -1,0 +1,4 @@
+interface:
+  display_name: "Demo Video Profile"
+  short_description: "프로젝트의 웹 실행·인증·테스트 데이터 설정 만들기"
+  default_prompt: "$demo-video-profile로 이 프로젝트의 웹 데모 설정을 만들어줘."
