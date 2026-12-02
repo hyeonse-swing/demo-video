@@ -13,10 +13,10 @@ git clone https://github.com/hyeonse-swing/demo-video.git
 cd demo-video
 npm ci
 npx playwright install chromium --only-shell
-./scripts/install.sh
+node scripts/install.mjs
 ```
 
-설치 스크립트는 두 스킬을 `~/.codex/skills` 또는 `CODEX_HOME` 아래의 스킬 폴더에 복사합니다. 기존 스킬을 백업하고 교체하려면 `./scripts/install.sh --update`를 실행하세요. Flow QA 재실행에서 이 저장소의 Playwright와 tsx를 쓰려면 `DEMO_VIDEO_RUNTIME`에 저장소의 절대 경로를 지정하세요.
+설치 스크립트는 PowerShell과 Unix 셸에서 실행할 수 있으며, 두 스킬을 `~/.codex/skills` 또는 `CODEX_HOME` 아래의 스킬 폴더에 복사합니다. 기존 스킬을 백업하고 교체하려면 `node scripts/install.mjs --update`를 실행하세요. Linux에서 브라우저 시스템 의존성이 빠져 있다면 Chromium 설치 명령에 `--with-deps`를 추가하세요. Flow QA 재실행에서 이 저장소의 Playwright와 tsx를 쓰려면 `DEMO_VIDEO_RUNTIME`에 저장소의 절대 경로를 지정하세요.
 
 ### 검증한 환경
 

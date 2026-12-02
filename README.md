@@ -13,10 +13,10 @@ git clone https://github.com/hyeonse-swing/demo-video.git
 cd demo-video
 npm ci
 npx playwright install chromium --only-shell
-./scripts/install.sh
+node scripts/install.mjs
 ```
 
-The installer copies both skills into `~/.codex/skills` or the skill directory under `CODEX_HOME`. Run `./scripts/install.sh --update` to replace an existing copy and keep a backup. Set `DEMO_VIDEO_RUNTIME` to this checkout's absolute path to reuse its locked Playwright and tsx installation for Flow QA replay.
+The installer runs in PowerShell and Unix shells. It copies both skills into `~/.codex/skills` or the skill directory under `CODEX_HOME`. Run `node scripts/install.mjs --update` to replace an existing copy and keep a backup. On Linux, add `--with-deps` to the Chromium install command if the browser's system dependencies are missing. Set `DEMO_VIDEO_RUNTIME` to this checkout's absolute path to reuse its locked Playwright and tsx installation for Flow QA replay.
 
 ### Verified setup
 
