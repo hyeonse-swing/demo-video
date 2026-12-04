@@ -76,6 +76,18 @@ function loadCaptionStyles(overlayPath: string) {
       (_, qualifier: string) => qualifier ? `:host(${qualifier})` : ':host');
 }
 
+export function overlaySource(overlayPath: string, brand = {}, isolateCaptionText = false) {
+  const overlay = readFileSync(overlayPath, 'utf8');
+  const styles = loadCaptionStyles(overlayPath);
+  return `window.__demoBrand = ${JSON.stringify(brand)};\nwindow.__demoIsolateCaptionText = ${isolateCaptionText};\nwindow.__demoCaptionStyles = ${JSON.stringify(styles)};\n${overlay}`;
+}
+
+export function recordingOffset(page: Page) {
+  const segment = getRecording(page.context()).byPage.get(page);
+  if (!segment) throw new Error('Page is outside the recording.');
+  return elapsed(segment);
+}
+
 export async function startRecording(opts: RecordingOptions) {
   assertSupportedNode();
   const viewport = opts.viewport ?? DEFAULT_VIEWPORT;
@@ -83,8 +95,7 @@ export async function startRecording(opts: RecordingOptions) {
     throw new Error('Recording viewport width and height must be integers of at least 2 pixels.');
   }
 
-  const overlay = readFileSync(opts.overlayPath, 'utf8');
-  const captionStyles = loadCaptionStyles(opts.overlayPath);
+  const overlay = overlaySource(opts.overlayPath, opts.brand, opts.isolateCaptionText);
   const videoOptions = { viewport, recordVideo: { dir: opts.outDir, size: viewport } };
   let browser: Browser | undefined;
   let context: BrowserContext | undefined;
@@ -98,9 +109,7 @@ export async function startRecording(opts: RecordingOptions) {
       context = await chromium.launchPersistentContext(opts.profileDir, { ...videoOptions, headless: true });
     }
     // This runs in every new document, including tabs and popups.
-    await context.addInitScript({
-      content: `window.__demoBrand = ${JSON.stringify(opts.brand ?? {})};\nwindow.__demoIsolateCaptionText = ${opts.isolateCaptionText === true};\nwindow.__demoCaptionStyles = ${JSON.stringify(captionStyles)};\n${overlay}`,
-    });
+    await context.addInitScript({ content: overlay });
   } catch (error) {
     await context?.close().catch(() => {});
     await browser?.close().catch(() => {});

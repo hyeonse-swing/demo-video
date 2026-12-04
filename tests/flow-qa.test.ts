@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -44,6 +46,45 @@ test('a saved Flow QA web case becomes an MP4 from two files in a Korean path', 
       await site.close();
     }
   } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('caption duration does not change assertion timing on either side of the replay deadline', { timeout: 45_000 }, async () => {
+  const work = await mkdtemp(join(tmpdir(), 'demo-video-timing-test-'));
+  const site = createServer((request, response) => {
+    const delay = request.url === '/early' ? 2200 : 3450;
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end(`<button onclick="setTimeout(() => document.querySelector('output').textContent = 'Done', ${delay})">Start</button><output>Waiting</output>`);
+  });
+  await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve));
+  try {
+    const target = { url: 'http://127.0.0.1:' + (site.address() as AddressInfo).port };
+    const fixtures = [{ path: '/early', status: 'passed' }, { path: '/late', status: 'failed' }];
+    const cases = fixtures.map(({ path }) => ({ id: path.slice(1), steps: [
+      { type: 'open', path },
+      { type: 'click', locator: { by: 'role', value: 'button', name: 'Start' } },
+      { type: 'assertText', locator: { by: 'role', value: 'status' }, expected: 'Done' },
+    ] }));
+    const snapshot = JSON.stringify({ schemaVersion: 'flow-qa/suite-1', id: 'timing', cases });
+    await writeFile(join(work, 'suite.json'), snapshot);
+    await writeFile(join(work, 'qa-report.json'), JSON.stringify({
+      schemaVersion: 'flow-qa/report-1', runId: randomUUID(), suiteId: 'timing',
+      suiteHash: createHash('sha256').update(snapshot).digest('hex'), target,
+      cases: fixtures.map(({ path, status }) => ({ id: path.slice(1), status, attempts: [{ status }] })),
+    }));
+    for (const { path, status } of fixtures) {
+      const id = path.slice(1);
+      const output = join(work, id + '.mp4');
+      const result = await run(process.execPath, [recorder, work, '--case', id, '--out', output], {
+        env: { ...process.env, DEMO_VIDEO_RUNTIME: runtime },
+      }).then(({ stdout }) => ({ code: 0, stdout })).catch(error => ({ code: error.code, stdout: error.stdout || error.stderr }));
+      assert.equal(result.code, status === 'passed' ? 0 : 2, result.stdout);
+      assert.match(result.stdout, new RegExp(`original ${status}[\\s\\S]*Replay ${status}`));
+      assert.equal((await readFile(output)).subarray(4, 8).toString('ascii'), 'ftyp');
+    }
+  } finally {
+    await new Promise<void>(resolve => site.close(() => resolve()));
     await rm(work, { recursive: true, force: true });
   }
 });

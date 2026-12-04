@@ -109,7 +109,7 @@ async function record(replay, output) {
   }
   const temporary = await mkdtemp(join(tmpdir(), 'demo-video-flow-qa-'));
   try {
-    await Promise.all(['flow-qa-replay.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs'].map((file) =>
+    await Promise.all(['flow-qa-replay.ts', 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs'].map((file) =>
       copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
     await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
     await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');

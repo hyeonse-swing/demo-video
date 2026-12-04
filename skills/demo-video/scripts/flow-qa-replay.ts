@@ -1,7 +1,8 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import type { Page } from 'playwright';
 import { expect } from 'playwright/test';
-import { assemble, caption, finish, startRecording } from './record';
+import { finish, recordingOffset, startRecording } from './record';
+import { assembleCaptionedReplay, replayViewport, type ReplayCaption } from './flow-qa-captions';
 
 type Query = {
   by: 'role' | 'text' | 'label' | 'testId';
@@ -15,13 +16,15 @@ type Step =
   | { type: 'assertVisible'; locator: Query; visible: boolean }
   | { type: 'assertText'; locator: Query; expected: string; match: 'equals' | 'contains' };
 type Language = 'ko' | 'en';
-type Replay = { caseId: string; target: string; steps: Step[]; language: Language };
+type SavedStatus = 'passed' | 'failed' | 'flaky';
+type Replay = { caseId: string; target: string; steps: Step[]; language: Language; originalStatus: SavedStatus };
 
 const copy: Record<Language, {
   titles: Record<Step['type'], string>;
   stepLabel: (step: number) => string;
   passed: string;
   failed: string;
+  original: Record<SavedStatus, string>;
 }> = {
   ko: {
     titles: {
@@ -35,6 +38,7 @@ const copy: Record<Language, {
     stepLabel: (step) => step + '단계',
     passed: '재실행 통과',
     failed: '재실행 실패',
+    original: { passed: '원본 통과', failed: '원본 실패', flaky: '원본 재시도 후 통과' },
   },
   en: {
     titles: {
@@ -48,6 +52,7 @@ const copy: Record<Language, {
     stepLabel: (step) => 'Step ' + step,
     passed: 'Replay passed',
     failed: 'Replay failed',
+    original: { passed: 'Original passed', failed: 'Original failed', flaky: 'Original passed on retry' },
   },
 };
 const assertion = { timeout: 3000 };
@@ -84,19 +89,27 @@ async function replaySteps(page: Page, replay: Replay) {
   const labels = copy[replay.language];
   const steps: Step[] = replay.steps[0].type === 'open' ? replay.steps
     : [{ type: 'open', url: new URL('/', replay.target).href }, ...replay.steps];
+  const captions: ReplayCaption[] = [];
+  let failedStep: number | undefined;
   for (const [index, step] of steps.entries()) {
-    const title = labels.titles[step.type];
-    if (step.type !== 'open') await caption(page, title, replay.caseId, 700);
+    const label = labels.stepLabel(index + 1);
+    captions.push({ at: recordingOffset(page), title: labels.titles[step.type], subtitle: replay.caseId, label });
     try {
       await runStep(page, step);
     } catch {
-      await caption(page, labels.failed, replay.caseId + ' · ' + labels.stepLabel(index + 1), 1200);
-      return false;
+      failedStep = index + 1;
+      break;
     }
-    if (step.type === 'open') await caption(page, title, replay.caseId, 700);
   }
-  await caption(page, labels.passed, replay.caseId, 1200);
-  return true;
+  const passed = failedStep === undefined;
+  const detail = failedStep === undefined ? replay.caseId : replay.caseId + ' · ' + labels.stepLabel(failedStep);
+  captions.push({
+    at: recordingOffset(page), title: passed ? labels.passed : labels.failed,
+    subtitle: detail, label: labels.original[replay.originalStatus],
+  });
+  // Capture the final painted frame after the verdict has been determined.
+  await page.waitForTimeout(150);
+  return { passed, captions };
 }
 
 async function main() {
@@ -104,15 +117,14 @@ async function main() {
   await mkdir('video');
   const context = await startRecording({
     profileDir: 'profile', outDir: 'video', overlayPath: 'overlay.js',
-    viewport: { width: 1280, height: 720 }, isolateCaptionText: true, followPopups: false,
-    stepLabel: copy[replay.language].stepLabel,
+    viewport: replayViewport, isolateCaptionText: true, followPopups: false,
   });
   try {
     const page = context.pages()[0] ?? await context.newPage();
     page.setDefaultTimeout(10_000);
-    const passed = await replaySteps(page, replay);
+    const { passed, captions } = await replaySteps(page, replay);
     const sidecar = await finish(context, 'video');
-    assemble(sidecar, 'captioned.mp4', process.env.DEMO_VIDEO_FFMPEG);
+    await assembleCaptionedReplay(sidecar, 'captioned.mp4', captions, process.env.DEMO_VIDEO_FFMPEG);
     if (!passed) process.exitCode = 2;
   } finally {
     await context.close().catch(() => {});
