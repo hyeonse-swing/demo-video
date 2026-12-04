@@ -82,6 +82,12 @@ test('caption duration does not change assertion timing on either side of the re
       assert.equal(result.code, status === 'passed' ? 0 : 2, result.stdout);
       assert.match(result.stdout, new RegExp(`original ${status}[\\s\\S]*Replay ${status}`));
       assert.equal((await readFile(output)).subarray(4, 8).toString('ascii'), 'ftyp');
+      const { stdout } = await run('ffprobe', [
+        '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'format=duration:stream=r_frame_rate', '-of', 'json', output,
+      ]);
+      const video = JSON.parse(stdout);
+      assert.equal(video.streams[0].r_frame_rate, '30/1');
+      assert.ok(Number(video.format.duration) >= (status === 'failed' ? 5.4 : 4.6), stdout);
     }
   } finally {
     await new Promise<void>(resolve => site.close(() => resolve()));

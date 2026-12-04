@@ -49,7 +49,9 @@ export async function assembleCaptionedReplay(sidecar: string, output: string, c
     filters.push(`[step${index}][${index + 1}:v]overlay[out${index}]`);
   }
   const outputs = captions.map((_, index) => `[out${index}]`).join('');
-  filters.push(`${outputs}concat=n=${captions.length}:v=1:a=0[out]`);
+  // The PNG and video streams have different input time bases. Re-clock the
+  // concatenated frames so FFmpeg presents the padded cards at the intended rate.
+  filters.push(`${outputs}concat=n=${captions.length}:v=1:a=0,setpts=N/(${framesPerSecond}*TB),fps=${framesPerSecond}[out]`);
   execFileSync(ffmpeg, [
     '-y', '-filter_complex_threads', '2', '-i', segment.file,
     ...files.flatMap((file) => ['-i', file]),
