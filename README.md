@@ -42,3 +42,7 @@ The sample starts a local order page with a strict Content Security Policy. The 
 Flow QA replay uses `suite.json` and `qa-report.json` from an existing run. Captions default to English. Request Korean in your prompt or pass `--lang ko` to the replay script. [Flow QA replay](skills/demo-video/references/flow-qa.md)
 
 [Web recording](skills/demo-video/references/recording.md) · [GitHub PR setup](skills/demo-video/references/pull-request.md) · [App profiles](skills/demo-video/references/app-profiles.md)
+
+## License
+
+The project is licensed under the [MIT License](LICENSE).

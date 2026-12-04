@@ -42,3 +42,7 @@ npm run demo:sample -- ./demo-video-sample.mp4
 Flow QA 재실행의 입력은 기존 실행의 `suite.json`과 `qa-report.json`입니다. 기본 자막은 영어예요. 한국어 자막은 프롬프트에서 요청하거나 재실행 스크립트에 `--lang ko`를 지정하세요. [Flow QA 재실행 안내](skills/demo-video/references/flow-qa.md)
 
 [웹 녹화](skills/demo-video/references/recording.md) · [GitHub PR 설정](skills/demo-video/references/pull-request.md) · [앱 프로필](skills/demo-video/references/app-profiles.md)
+
+## 라이선스
+
+이 프로젝트에는 [MIT 라이선스](LICENSE)가 적용됩니다.
