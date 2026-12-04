@@ -59,7 +59,16 @@ const assertion = { timeout: 3000 };
 
 function find(page: Page, query: Query) {
   switch (query.by) {
-    case 'role': return page.getByRole(query.value as Parameters<Page['getByRole']>[0], { name: query.name, exact: true });
+    case 'role': {
+      const role = query.value as Parameters<Page['getByRole']>[0];
+      if (query.name === undefined) return page.getByRole(role);
+      // The Flow QA semantic tree omits private-use icon glyphs from accessible names.
+      const separator = '[\\s\\p{Co}]';
+      const literal = query.name.trim().split(/\s+/u)
+        .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join(separator + '+');
+      return page.getByRole(role, { name: new RegExp('^' + separator + '*' + literal + separator + '*$', 'u') });
+    }
     case 'text': return page.getByText(query.value, { exact: true });
     case 'label': return page.getByLabel(query.value, { exact: true });
     case 'testId': return page.getByTestId(query.value);

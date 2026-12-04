@@ -54,8 +54,10 @@ test('caption duration does not change assertion timing on either side of the re
   const work = await mkdtemp(join(tmpdir(), 'demo-video-timing-test-'));
   const site = createServer((request, response) => {
     const delay = request.url === '/early' ? 2200 : 3450;
+    const label = request.url === '/early' ? '\uE001 Start \uE002 (QA) \u{F0000}' : 'Start';
+    const mistake = request.url === '/early' ? '<button>Start (QAA)</button>' : '';
     response.setHeader('content-type', 'text/html; charset=utf-8');
-    response.end(`<button onclick="setTimeout(() => document.querySelector('output').textContent = 'Done', ${delay})">Start</button><output>Waiting</output>`);
+    response.end(`<button onclick="setTimeout(() => document.querySelector('output').textContent = 'Done', ${delay})">${label}</button>${mistake}<output>Waiting</output>`);
   });
   await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve));
   try {
@@ -63,7 +65,7 @@ test('caption duration does not change assertion timing on either side of the re
     const fixtures = [{ path: '/early', status: 'passed' }, { path: '/late', status: 'failed' }];
     const cases = fixtures.map(({ path }) => ({ id: path.slice(1), steps: [
       { type: 'open', path },
-      { type: 'click', locator: { by: 'role', value: 'button', name: 'Start' } },
+      { type: 'click', locator: { by: 'role', value: 'button', name: path === '/early' ? 'Start (QA)' : 'Start' } },
       { type: 'assertText', locator: { by: 'role', value: 'status' }, expected: 'Done' },
     ] }));
     const snapshot = JSON.stringify({ schemaVersion: 'flow-qa/suite-1', id: 'timing', cases });
