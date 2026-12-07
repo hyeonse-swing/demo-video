@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       publish:
-        description: Publish the verified version from main using npm Trusted Publishing
+        description: Manually retry publishing the version on main using npm Trusted Publishing
         type: boolean
         default: false
 
@@ -101,20 +101,37 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.ref == 'refs/heads/main' && inputs.publish && !inputs.verify_registry
+    if: github.ref == 'refs/heads/main' && !inputs.verify_registry && (github.event_name == 'push' || inputs.publish)
     needs: clean-install
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: npm-publish-demo-video
+      queue: max
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.22.3'
           registry-url: https://registry.npmjs.org/
           package-manager-cache: false
-      - run: npm install --global npm@11.21.0
-      - run: npm publish --access public --provenance
+      - name: Check the release version
+        id: release
+        run: node scripts/npm-release.mjs gate
+      - name: Publish to npm via Trusted Publishing
+        if: steps.release.outputs.publish == 'true'
+        run: |
+          npm install --global npm@11.21.0
+          npm publish --access public --provenance --ignore-scripts
+      - name: Verify the public npm release
+        if: steps.release.outputs.candidate == 'true'
+        env:
+          REQUIRE_LATEST: ${{ steps.release.outputs.publish }}
+        run: node scripts/npm-release.mjs verify

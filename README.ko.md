@@ -52,6 +52,10 @@ npm run demo:sample -- ./demo-video-sample.mp4
 
 [웹 녹화](skills/demo-video/references/recording.md) · [GitHub PR 설정](skills/demo-video/references/pull-request.md) · [앱 프로필](skills/demo-video/references/app-profiles.md)
 
+## npm 릴리스
+
+`npm version patch --no-git-tag-version`으로 `package.json`과 `package-lock.json`의 버전을 함께 올리세요. 새 버전을 `main`에 푸시하면 호환성 검사 통과 후 Trusted Publishing으로 npm에 게시합니다. 버전이 같으면 게시를 건너뛰고, 새 릴리스에서는 npm tarball과 소스 커밋을 확인합니다. [릴리스 워크플로](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
+
 ## 라이선스
 
 이 프로젝트에는 [MIT 라이선스](LICENSE)가 적용됩니다.

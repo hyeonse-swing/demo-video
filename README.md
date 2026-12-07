@@ -52,6 +52,10 @@ The sample starts a local order page with a strict Content Security Policy. The 
 
 [Web recording](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/recording.md) · [GitHub PR setup](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/pull-request.md) · [App profiles](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/app-profiles.md)
 
+## npm releases
+
+Update `package.json` and `package-lock.json` together with `npm version patch --no-git-tag-version`. A push to `main` with a higher version publishes to npm through Trusted Publishing after all compatibility checks pass. The workflow skips publication when the version stays the same and verifies the published tarball and source commit for each release. [Release workflow](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
+
 ## License
 
 The project is licensed under the [MIT License](LICENSE).
