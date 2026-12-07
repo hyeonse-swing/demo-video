@@ -4,6 +4,8 @@
 
 Two Codex skills for recording a web flow as a captioned MP4 and saving reusable app setup. Start from a GitHub PR, a web URL, or a saved Flow QA run. Caption cards use Hyeonse Design System with rounded corners.
 
+Demo Video works standalone from any GitHub PR or web URL; when pairing it with Flow QA or other `@ihyeon` packages, see the [@ihyeon QA Suite compatibility hub](https://qa.hyeonse.dev/).
+
 ## Install
 
 Use Node.js 22.23.5+, 24.22.3+, or 26.13.1+ within those LTS release lines. These minimums include the [November 2026 Node.js security fixes](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases). Recording requires Chromium, FFmpeg with libx264, and FFprobe. GitHub PR workflows also use Git and the GitHub CLI.
