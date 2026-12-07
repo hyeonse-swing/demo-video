@@ -4,6 +4,8 @@
 
 웹 흐름을 자막 MP4로 녹화하고, 앱의 실행 설정을 재사용할 수 있게 저장하는 Codex 스킬 두 가지를 제공합니다. GitHub PR, 웹 URL, 저장된 Flow QA 실행에서 시작할 수 있어요. 자막 카드는 Hyeonse Design System의 둥근 모서리 스타일을 사용합니다.
 
+Demo Video는 GitHub PR이나 웹 URL만으로 단독 사용할 수 있으며, Flow QA 등 다른 `@ihyeon` 패키지들과 함께 연계해 쓰는 구성은 [@ihyeon QA Suite 호환 허브](https://qa.hyeonse.dev/?lang=ko)에서 확인할 수 있습니다.
+
 ## 설치
 
 Node.js 22.x는 22.23.5 이상, 24.x는 24.22.3 이상, 26.x는 26.13.1 이상이 필요합니다. 이 최소 버전에는 [2026년 11월 Node.js 보안 수정](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases)이 포함돼 있어요. 녹화에는 Chromium, libx264를 지원하는 FFmpeg, FFprobe가 필요합니다. GitHub PR 사용에는 Git과 GitHub CLI도 사용합니다.
