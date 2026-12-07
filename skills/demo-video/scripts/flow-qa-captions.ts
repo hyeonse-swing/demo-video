@@ -8,7 +8,7 @@ export type ReplayCaption = { at: number; title: string; subtitle: string; label
 export const replayViewport = { width: 1280, height: 720 };
 const framesPerSecond = 30;
 
-async function renderCards(captions: ReplayCaption[], directory: string) {
+export async function renderCards(captions: ReplayCaption[], directory: string) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ viewport: replayViewport, reducedMotion: 'reduce' });

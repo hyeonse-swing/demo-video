@@ -27,6 +27,8 @@ demo-video replay ./saved-run --case TC-001 --out ./demo.mp4
 
 Place `suite.json` and `qa-report.json` in `saved-run`. Demo Video runs on its own with its packaged Playwright and tsx dependencies. Use `--dry-run` to validate the pair before contacting the test site. Captions default to English. Add `--lang ko` for Korean captions. Exit code 2 means the replay failed its checks and still produced an MP4. [Replay details](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/flow-qa.md)
 
+For a saved cross-environment journey, the same command renders the captured admin, app, and web footage in order. It uses the recorded QA outcome and caption timings. The two JSON files contain the whole recorded journey, including the clips.
+
 ### Verified setup
 
 The compatibility workflow covers macOS on Node.js 24.22.3 and Ubuntu 24.04 and Windows Server 2025 on all three minimum Node.js versions. It tests a fresh package installation, both Codex skills, the two-file replay, and the H.264 MP4 with FFprobe. [Compatibility runs](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)

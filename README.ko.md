@@ -27,6 +27,8 @@ demo-video replay ./saved-run --case TC-001 --out ./demo.mp4
 
 `saved-run` 폴더에 `suite.json`과 `qa-report.json`을 넣으면 됩니다. Demo Video는 자체 Playwright·tsx 런타임으로 실행해요. `--dry-run`을 붙이면 대상 사이트에 접속하기 전에 두 파일을 검증할 수 있습니다. 기본 자막은 영어이고, `--lang ko`로 한국어를 선택할 수 있어요. 종료 코드 2는 검증 실패가 담긴 MP4를 생성했다는 뜻입니다. [Flow QA 재실행 안내](skills/demo-video/references/flow-qa.md)
 
+여러 환경을 오간 QA도 같은 명령으로 영상으로 만들어요. 두 JSON에 담긴 어드민·앱·웹 녹화를 실행 순서대로 합치고, 저장된 검증 결과와 실패 단계를 자막으로 표시합니다.
+
 ### 검증한 환경
 
 호환성 워크플로는 macOS의 Node.js 24.22.3과 Ubuntu 24.04·Windows Server 2025의 Node.js 최소 지원 버전 세 가지를 검사합니다. 빈 폴더에 패키지를 설치한 뒤 두 스킬 설치, JSON 두 파일의 재실행, FFprobe를 통한 H.264 MP4 검증까지 진행합니다. [호환성 실행 기록](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)

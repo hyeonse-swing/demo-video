@@ -9,7 +9,7 @@ Deliver a local MP4 showing the requested web flow and its visible result. For P
 
 ## Resolve the target
 
-- **Saved Flow QA run.** Use [Flow QA replay](references/flow-qa.md) to replay the selected case from its saved snapshot with its original target and assertions. The resulting MP4 shows a new attempt.
+- **Saved Flow QA run.** Use [Flow QA replay](references/flow-qa.md). Single-web cases replay the saved assertions on a new attempt. A recorded journey renders the existing attempt from its saved files, with no second execution.
 - **GitHub PR link.** Read [PR setup](references/pull-request.md). Identify the changed UI and its route, then record a preview tied to the PR revision or start that revision in an isolated checkout using the repo's development or E2E setup.
 - **Web URL.** Start at that URL. Use the supplied steps or choose a short, representative flow based on the visible page. Follow the requested device size, route, and time limit.
 - **App profile.** Read [app profiles](references/app-profiles.md) and resolve an installed profile by PR repository and changed paths, by URL, or by an explicitly named ID. Read the matched profile and any local Markdown reference it names. Apply its guidance when it fits the current target.

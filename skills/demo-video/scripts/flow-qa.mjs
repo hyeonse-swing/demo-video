@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { copyFile, cp, lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { assertSupportedNode } from './node-version.mjs';
+import { readJourney } from './journey-contract.mjs';
 
 const usage = 'Usage: ' + (process.env.DEMO_VIDEO_REPLAY_COMMAND || 'node flow-qa.mjs')
   + ' <run-directory> --case <id> --out <video.mp4> [--lang ko|en] [--dry-run]';
@@ -62,17 +63,33 @@ function readStep(step, target, index) {
   }
 }
 
+async function readLocalJsonFile(file, maxBytes) {
+  const handle = await open(file, constants.O_RDONLY);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > maxBytes) throw new Error('The saved JSON file is missing or exceeds the size limit.');
+    const chunks = [];
+    for await (const chunk of handle.createReadStream({ autoClose: false, end: info.size })) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    if (bytes.length !== info.size) throw new Error('The saved JSON file changed while it was being read.');
+    return bytes;
+  } finally { await handle.close(); }
+}
+
 async function readReplay(directory, caseId) {
   const [snapshot, reportText] = await Promise.all([
-    readFile(join(directory, 'suite.json')), readFile(join(directory, 'qa-report.json'), 'utf8'),
+    readLocalJsonFile(join(directory, 'suite.json'), 16 * 1024 * 1024),
+    readLocalJsonFile(join(directory, 'qa-report.json'), 80 * 1024 * 1024),
   ]);
   const report = JSON.parse(reportText);
-  if (report?.schemaVersion !== 'flow-qa/report-1' || !runId.test(report.runId) || !Array.isArray(report.cases)) {
+  if (!['flow-qa/report-1', 'flow-qa/journey-report-1'].includes(report?.schemaVersion) || !runId.test(report.runId)) {
     throw new Error('Unsupported Flow QA run report format.');
   }
   const hash = createHash('sha256').update(snapshot).digest('hex');
   if (hash !== report.suiteHash) throw new Error('The saved case snapshot does not match this Flow QA report.');
   const suite = JSON.parse(snapshot);
+  if (report.schemaVersion === 'flow-qa/journey-report-1') return readJourney(suite, report, caseId);
+  if (!Array.isArray(report.cases)) throw new Error('Unsupported Flow QA run report format.');
   if (suite?.schemaVersion !== 'flow-qa/suite-1' || suite.id !== report.suiteId || !Array.isArray(suite.cases)) {
     throw new Error('Unsupported Flow QA case snapshot format.');
   }
@@ -112,17 +129,18 @@ async function record(replay, output) {
   }
   const temporary = await mkdtemp(join(tmpdir(), 'demo-video-flow-qa-'));
   try {
-    let source = fileURLToPath(new URL('./flow-qa-replay.ts', import.meta.url));
+    const entry = replay.kind === 'journey' ? 'flow-qa-journey.ts' : 'flow-qa-replay.ts';
+    let source = fileURLToPath(new URL('./' + entry, import.meta.url));
     let localPlaywright;
     try { localPlaywright = fromScript.resolve('playwright/test'); }
     catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
     if (localPlaywright !== playwright) {
       // A skill copied outside its npm tree can still use a configured runtime.
-      await Promise.all(['flow-qa-replay.ts', 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs'].map((file) =>
+      await Promise.all([entry, 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs'].map((file) =>
         copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
       await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
       await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');
-      source = join(temporary, 'flow-qa-replay.ts');
+      source = join(temporary, entry);
     }
     await writeFile(join(temporary, 'case.json'), JSON.stringify(replay), { mode: 0o600 });
     const run = spawnSync(process.execPath, [tsx, source], {
@@ -160,11 +178,14 @@ try {
     }
     if (!(await lstat(dirname(output))).isDirectory()) throw new Error('Choose an existing output directory.');
     const replay = await readReplay(resolve(positionals[0]), values.case);
-    console.log('Flow QA ' + replay.originalRun + ' · ' + values.case + ' · ' + replay.target + ' · original ' + replay.originalStatus);
+    const journey = replay.kind === 'journey';
+    const targets = journey ? replay.phases.map(phase => phase.target).join(' → ') : replay.target;
+    console.log('Flow QA ' + replay.originalRun + ' · ' + values.case + ' · ' + targets + ' · original ' + replay.originalStatus);
     if (!values['dry-run']) {
+      if (journey && !replay.recorded) throw new Error('This journey report was saved without screen recording.');
       process.umask(0o077);
       const outcome = await record({ ...replay, language: values.lang }, output);
-      console.log('Replay ' + outcome + ' · ' + output);
+      console.log((journey ? 'Recorded QA ' : 'Replay ') + outcome + ' · ' + output);
       if (outcome !== 'passed') process.exitCode = 2;
     }
   }
