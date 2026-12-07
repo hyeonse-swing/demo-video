@@ -1,7 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import type { Page } from 'playwright';
 import { expect } from 'playwright/test';
-import { finish, recordingOffset, startRecording } from './record';
+import { defaultOverlayPath, finish, recordingOffset, startRecording } from './record';
 import { assembleCaptionedReplay, replayViewport, type ReplayCaption } from './flow-qa-captions';
 
 type Query = {
@@ -125,7 +125,7 @@ async function main() {
   const replay: Replay = JSON.parse(await readFile('case.json', 'utf8'));
   await mkdir('video');
   const context = await startRecording({
-    profileDir: 'profile', outDir: 'video', overlayPath: 'overlay.js',
+    profileDir: 'profile', outDir: 'video', overlayPath: defaultOverlayPath,
     viewport: replayViewport, isolateCaptionText: true, followPopups: false,
   });
   try {

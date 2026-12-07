@@ -2,10 +2,12 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sleep } from './human';
 import { assertSupportedNode } from './node-version.mjs';
 
 const DEFAULT_VIEWPORT = { width: 1440, height: 900 };
+export const defaultOverlayPath = fileURLToPath(new URL('./overlay.js', import.meta.url));
 
 type Cut = { start: number; end: number };
 type Segment = { page: Page; t0: number; cuts: Cut[]; open: number | null; file?: string };

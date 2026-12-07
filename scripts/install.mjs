@@ -7,7 +7,8 @@ import { assertSupportedNode } from '../skills/demo-video/scripts/node-version.m
 
 const names = ['demo-video', 'demo-video-profile'];
 const source = fileURLToPath(new URL('../skills', import.meta.url));
-const usage = 'Usage: node scripts/install.mjs [--update] [skills-directory]';
+const usage = 'Usage: ' + (process.env.DEMO_VIDEO_INSTALL_COMMAND || 'node scripts/install.mjs')
+  + ' [--update] [skills-directory]';
 
 async function info(path) {
   try { return await lstat(path); }

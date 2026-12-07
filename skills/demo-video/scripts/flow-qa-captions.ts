@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { overlaySource } from './record';
+import { defaultOverlayPath, overlaySource } from './record';
 
 export type ReplayCaption = { at: number; title: string; subtitle: string; label: string };
 export const replayViewport = { width: 1280, height: 720 };
@@ -12,7 +12,7 @@ async function renderCards(captions: ReplayCaption[], directory: string) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ viewport: replayViewport, reducedMotion: 'reduce' });
-    await context.addInitScript({ content: overlaySource('overlay.js', {}, true) });
+    await context.addInitScript({ content: overlaySource(defaultOverlayPath, {}, true) });
     const page = await context.newPage();
     await page.goto('about:blank');
     await page.waitForFunction(() => (window as any).__demo?.mount());

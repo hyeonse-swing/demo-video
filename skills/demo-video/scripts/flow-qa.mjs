@@ -5,10 +5,12 @@ import { copyFile, cp, lstat, mkdtemp, readFile, rm, symlink, writeFile } from '
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { assertSupportedNode } from './node-version.mjs';
 
-const usage = 'Usage: node flow-qa.mjs <run-directory> --case <id> --out <video.mp4> [--lang ko|en] [--dry-run]';
+const usage = 'Usage: ' + (process.env.DEMO_VIDEO_REPLAY_COMMAND || 'node flow-qa.mjs')
+  + ' <run-directory> --case <id> --out <video.mp4> [--lang ko|en] [--dry-run]';
 const id = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 const runId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const locators = new Set(['role', 'text', 'label', 'testId']);
@@ -100,21 +102,30 @@ async function readReplay(directory, caseId) {
 async function record(replay, output) {
   const runtime = resolve(process.env.DEMO_VIDEO_RUNTIME || join(homedir(), '.cache', 'demo-video', 'runtime'));
   const fromRuntime = createRequire(join(runtime, 'package.json'));
-  let tsx;
+  const fromScript = createRequire(import.meta.url);
+  let tsx, playwright;
   try {
     tsx = fromRuntime.resolve('tsx/cli');
-    fromRuntime.resolve('playwright/test');
+    playwright = fromRuntime.resolve('playwright/test');
   } catch {
     throw new Error('Prepare the Demo Video runtime (Playwright and tsx) or set DEMO_VIDEO_RUNTIME.');
   }
   const temporary = await mkdtemp(join(tmpdir(), 'demo-video-flow-qa-'));
   try {
-    await Promise.all(['flow-qa-replay.ts', 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs'].map((file) =>
-      copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
-    await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
-    await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');
+    let source = fileURLToPath(new URL('./flow-qa-replay.ts', import.meta.url));
+    let localPlaywright;
+    try { localPlaywright = fromScript.resolve('playwright/test'); }
+    catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
+    if (localPlaywright !== playwright) {
+      // A skill copied outside its npm tree can still use a configured runtime.
+      await Promise.all(['flow-qa-replay.ts', 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs'].map((file) =>
+        copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
+      await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
+      await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');
+      source = join(temporary, 'flow-qa-replay.ts');
+    }
     await writeFile(join(temporary, 'case.json'), JSON.stringify(replay), { mode: 0o600 });
-    const run = spawnSync(process.execPath, [tsx, join(temporary, 'flow-qa-replay.ts')], {
+    const run = spawnSync(process.execPath, [tsx, source], {
       cwd: temporary, encoding: 'utf8', timeout: 300000,
       env: { ...process.env, PATH: join(runtime, 'bin') + delimiter + (process.env.PATH ?? '') },
     });

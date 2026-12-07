@@ -9,24 +9,35 @@
 Node.js 22.x는 22.23.5 이상, 24.x는 24.22.3 이상, 26.x는 26.13.1 이상이 필요합니다. 이 최소 버전에는 [2026년 11월 Node.js 보안 수정](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases)이 포함돼 있어요. 녹화에는 Chromium, libx264를 지원하는 FFmpeg, FFprobe가 필요합니다. GitHub PR 사용에는 Git과 GitHub CLI도 사용합니다.
 
 ```sh
+npm install -g @ihyeon/demo-video
+demo-video install-browser
+demo-video doctor
+demo-video install-skills
+```
+
+설치 명령은 PowerShell과 Unix 셸에서 실행할 수 있어요. Codex에서도 쓰려면 `demo-video install-skills`로 두 스킬을 `~/.codex/skills` 또는 `CODEX_HOME` 아래의 스킬 폴더에 복사하세요. 경로를 직접 지정할 수 있고, 기존 복사본을 백업하고 교체하려면 `--update`를 붙이면 됩니다. 앱 프로필은 사용자 로컬 설정에 보관합니다.
+
+Linux에서 Chromium 시스템 라이브러리가 빠져 있다면 `demo-video install-browser`에 `--with-deps`를 추가하세요. 녹화 전 로그인에 일반 브라우저 창이 필요하면 `demo-video install-browser --full`을 실행하세요. [로그인 상태 전달 절차](skills/demo-video/references/recording.md#sign-in-before-recording)
+
+## 저장한 QA 실행 재실행
+
+```sh
+demo-video replay ./saved-run --case TC-001 --out ./demo.mp4
+```
+
+`saved-run` 폴더에 `suite.json`과 `qa-report.json`을 넣으면 됩니다. Demo Video는 자체 Playwright·tsx 런타임으로 실행해요. `--dry-run`을 붙이면 대상 사이트에 접속하기 전에 두 파일을 검증할 수 있습니다. 기본 자막은 영어이고, `--lang ko`로 한국어를 선택할 수 있어요. 종료 코드 2는 검증 실패가 담긴 MP4를 생성했다는 뜻입니다. [Flow QA 재실행 안내](skills/demo-video/references/flow-qa.md)
+
+### 검증한 환경
+
+호환성 워크플로는 macOS의 Node.js 24.22.3과 Ubuntu 24.04·Windows Server 2025의 Node.js 최소 지원 버전 세 가지를 검사합니다. 빈 폴더에 패키지를 설치한 뒤 두 스킬 설치, JSON 두 파일의 재실행, FFprobe를 통한 H.264 MP4 검증까지 진행합니다. [호환성 실행 기록](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
+
+## 소스에서 샘플 녹화
+
+```sh
 git clone https://github.com/hyeonse-swing/demo-video.git
 cd demo-video
 npm ci
 npx playwright install chromium --only-shell
-node scripts/install.mjs
-```
-
-설치 스크립트는 PowerShell과 Unix 셸에서 실행할 수 있으며, 두 스킬을 `~/.codex/skills` 또는 `CODEX_HOME` 아래의 스킬 폴더에 복사합니다. 기존 스킬을 백업하고 교체하려면 `node scripts/install.mjs --update`를 실행하세요. Linux에서 브라우저 시스템 의존성이 빠져 있다면 Chromium 설치 명령에 `--with-deps`를 추가하세요. Flow QA 재실행에서 이 저장소의 Playwright와 tsx를 쓰려면 `DEMO_VIDEO_RUNTIME`에 저장소의 절대 경로를 지정하세요.
-
-녹화 전에 로그인하려면 `npx playwright install chromium`으로 전체 Chromium을 설치하고 [로그인 상태 전달 절차](skills/demo-video/references/recording.md#sign-in-before-recording)를 따르세요.
-
-### 검증한 환경
-
-macOS 26.6.2(Apple Silicon)에서 Node.js 24.22.3, Playwright 1.65.2, tsx 4.23.15, FFmpeg 7.1로 새 설치와 MP4 생성을 확인했습니다. macOS의 Node.js 22.23.5와 26.13.1에서도 회귀 테스트가 통과했어요. 호환성 워크플로는 Ubuntu 24.04와 Windows Server 2025에서 Node.js 최소 지원 버전 세 가지를 각각 검사합니다. 새 의존성과 Chromium을 설치하고, PowerShell에서 쓸 수 있는 설치 스크립트와 Flow QA 실행 파일 재생을 확인한 뒤 합성 샘플 MP4를 FFprobe로 검증합니다. [호환성 실행 기록](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
-
-## 샘플 녹화
-
-```sh
 npm run demo:sample -- ./demo-video-sample.mp4
 ```
 
@@ -38,8 +49,6 @@ npm run demo:sample -- ./demo-video-sample.mp4
 - `$demo-video https://example.com에서 상품 상세를 여는 흐름을 녹화해줘.`
 - `$demo-video 저장된 Flow QA 실행의 TC-001을 녹화해줘.`
 - `$demo-video-profile 이 앱의 녹화 프로필을 만들어줘.`
-
-Flow QA 재실행의 입력은 기존 실행의 `suite.json`과 `qa-report.json`입니다. 기본 자막은 영어예요. 한국어 자막은 프롬프트에서 요청하거나 재실행 스크립트에 `--lang ko`를 지정하세요. [Flow QA 재실행 안내](skills/demo-video/references/flow-qa.md)
 
 [웹 녹화](skills/demo-video/references/recording.md) · [GitHub PR 설정](skills/demo-video/references/pull-request.md) · [앱 프로필](skills/demo-video/references/app-profiles.md)
 

@@ -3,11 +3,11 @@
 Use the run directory containing `suite.json` and `qa-report.json` and an explicit case ID. These two files are the entire interface. Demo Video checks the saved snapshot hash, selects a case with an executed attempt, and replays its steps and checks against the saved URL with Demo Video's Playwright runtime. The Flow QA package is unnecessary on the recording machine.
 
 ```sh
-node "$DEMO_VIDEO_SKILL/scripts/flow-qa.mjs" \
+demo-video replay \
   /path/to/workspace/.flowqa/runs/RUN_ID --case TC-001 --out /path/to/demo.mp4 --dry-run
 ```
 
-Set `DEMO_VIDEO_SKILL` to the installed `demo-video` skill directory. Use the Playwright, Chromium, tsx, and FFmpeg setup in [recording](recording.md). The script defaults to `~/.cache/demo-video/runtime/`. Set `DEMO_VIDEO_RUNTIME` to a different directory containing the Playwright and tsx install, or `DEMO_VIDEO_FFMPEG` to an explicit FFmpeg binary.
+For an npm installation, use `demo-video doctor` to check Chromium, FFmpeg and FFprobe. Set `DEMO_VIDEO_FFMPEG` to an explicit FFmpeg binary if needed. For a GitHub skill installation, use `node <installed-skill>/scripts/flow-qa.mjs` with the same arguments. That script uses the runtime at `DEMO_VIDEO_RUNTIME` or `~/.cache/demo-video/runtime/`. [Recorder setup](recording.md)
 
 Captions default to English (`--lang en`). Use `--lang ko` when the user requests Korean captions. The app UI follows the target's own locale.
 
