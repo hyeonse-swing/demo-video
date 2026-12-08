@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sleep } from './human';
+import { resolveFfmpeg } from './ffmpeg.mjs';
 import { assertSupportedNode } from './node-version.mjs';
 
 const DEFAULT_VIEWPORT = { width: 1440, height: 900 };
@@ -14,6 +15,7 @@ type Segment = { page: Page; t0: number; cuts: Cut[]; open: number | null; file?
 type Span = { seg: Segment; start: number; end: number | null };
 
 type Recording = {
+  browser?: Browser;
   segments: Segment[];
   byPage: WeakMap<Page, Segment>;
   timeline: Span[];
@@ -119,6 +121,7 @@ export async function startRecording(opts: RecordingOptions) {
   }
 
   const recording: Recording = {
+    browser,
     segments: [],
     byPage: new WeakMap(),
     timeline: [],
@@ -195,6 +198,7 @@ export async function finish(context: BrowserContext, outDir: string) {
     for (const seg of recording.segments) seg.file = await seg.page.video()?.path();
   } finally {
     await context.close();
+    await recording.browser?.close().catch(() => {});
   }
   const sidecar = recording.timeline
     .filter((s) => s.seg.file && s.end! > s.start)
@@ -204,7 +208,7 @@ export async function finish(context: BrowserContext, outDir: string) {
   return path;
 }
 
-export function assemble(sidecarPath: string, output: string, ffmpeg = 'ffmpeg') {
+export function assemble(sidecarPath: string, output: string, ffmpeg = resolveFfmpeg()) {
   const sidecar: { file: string; start: number; end: number; cuts: Cut[] }[] = JSON.parse(readFileSync(sidecarPath, 'utf8'));
   const args: string[] = ['-y'];
   const filters: string[] = [];

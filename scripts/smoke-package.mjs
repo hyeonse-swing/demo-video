@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { resolveFfprobe } from '../skills/demo-video/scripts/ffmpeg.mjs';
 
 const run = promisify(execFile);
 const [movie = 'artifacts/npm-replay.mp4'] = process.argv.slice(2);
@@ -60,6 +61,11 @@ try {
   const lock = JSON.parse(await readFile(join(consumer, 'package-lock.json'), 'utf8'));
   assert.ok(Object.keys(lock.packages).every(path => !/(?:^|\/)flow-qa$/.test(path)), 'Flow QA must not be installed.');
 
+  const version = await cli('--version');
+  assert.equal(version.stdout.trim(), installed.version);
+  const shortVersion = await cli('-v');
+  assert.equal(shortVersion.stdout.trim(), installed.version);
+
   await cli('install-skills');
   const skillsRoot = join(env.CODEX_HOME, 'skills');
   for (const name of ['demo-video', 'demo-video-profile']) {
@@ -96,7 +102,7 @@ try {
   assert.deepEqual((await readdir(archive)).sort(), ['qa-report.json', 'suite.json']);
   const replay = await cli('replay', archive, '--case', 'TC-01', '--out', output, '--lang', 'ko');
   assert.match(replay.stdout, /original passed[\s\S]*Replay passed/);
-  const probe = JSON.parse((await run(process.env.DEMO_VIDEO_FFPROBE || 'ffprobe', [
+  const probe = JSON.parse((await run(resolveFfprobe(undefined, env), [
     '-v', 'error', '-select_streams', 'v:0', '-show_entries',
     'stream=codec_name,width,height,r_frame_rate:format=duration', '-of', 'json', output,
   ], { env })).stdout);

@@ -79,7 +79,7 @@ try {
   assertSupportedNode();
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { update: { type: 'boolean' }, help: { type: 'boolean' } },
+    options: { update: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
   });
   if (values.help) console.log(usage);
   else {

@@ -8,10 +8,11 @@ Demo Video는 GitHub PR이나 웹 URL만으로 단독 사용할 수 있으며, F
 
 ## 설치
 
-Node.js 22.x는 22.23.5 이상, 24.x는 24.22.3 이상, 26.x는 26.13.1 이상이 필요합니다. 이 최소 버전에는 [2026년 11월 Node.js 보안 수정](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases)이 포함돼 있어요. 녹화에는 Chromium, libx264를 지원하는 FFmpeg, FFprobe가 필요합니다. GitHub PR 사용에는 Git과 GitHub CLI도 사용합니다.
+`^22.13.0 || ^24.22.3 || >=26.13.1`에 해당하는 Node.js가 필요해요. 각 메이저 라인에서는 [2026년 11월 Node.js 보안 수정](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases)이 포함된 최신 보안 패치(22.23.5+, 24.22.3+, 26.13.1+) 사용을 권장합니다. 녹화에는 Chromium, `libx264`를 지원하는 FFmpeg, FFprobe가 필요합니다. GitHub PR 사용에는 Git과 GitHub CLI도 사용합니다.
 
 ```sh
 npm install -g @ihyeon/demo-video
+demo-video --version
 demo-video install-browser
 demo-video doctor
 demo-video install-skills
@@ -20,6 +21,8 @@ demo-video install-skills
 설치 명령은 PowerShell과 Unix 셸에서 실행할 수 있어요. Codex에서도 쓰려면 `demo-video install-skills`로 두 스킬을 `~/.codex/skills` 또는 `CODEX_HOME` 아래의 스킬 폴더에 복사하세요. 경로를 직접 지정할 수 있고, 기존 복사본을 백업하고 교체하려면 `--update`를 붙이면 됩니다. 앱 프로필은 사용자 로컬 설정에 보관합니다.
 
 Linux에서 Chromium 시스템 라이브러리가 빠져 있다면 `demo-video install-browser`에 `--with-deps`를 추가하세요. 녹화 전 로그인에 일반 브라우저 창이 필요하면 `demo-video install-browser --full`을 실행하세요. [로그인 상태 전달 절차](skills/demo-video/references/recording.md#sign-in-before-recording)
+
+FFmpeg나 FFprobe가 `PATH`에 없다면 `demo-video doctor`나 `demo-video replay`에 `--ffmpeg <경로>`·`--ffprobe <경로>`를 넘기거나 `FFMPEG_PATH`·`FFPROBE_PATH`(또는 `DEMO_VIDEO_FFMPEG`·`DEMO_VIDEO_FFPROBE`) 환경 변수를 지정하면 됩니다. 바이너리가 없거나 `libx264` 인코더가 빠져 있으면 `demo-video doctor`가 부족한 기능과 OS별 설치 명령(`brew`, `apt-get`, `winget`, `choco`)을 함께 안내해요.
 
 ## 저장한 QA 실행 재실행
 
@@ -31,9 +34,16 @@ demo-video replay ./saved-run --case TC-001 --out ./demo.mp4
 
 여러 환경을 오간 QA도 같은 명령으로 영상으로 만들어요. 두 JSON에 담긴 어드민·앱·웹 녹화를 실행 순서대로 합치고, 저장된 검증 결과와 실패 단계를 자막으로 표시합니다.
 
-### 검증한 환경
+## 호환성
 
-호환성 워크플로는 macOS의 Node.js 24.22.3과 Ubuntu 24.04·Windows Server 2025의 Node.js 최소 지원 버전 세 가지를 검사합니다. 빈 폴더에 패키지를 설치한 뒤 두 스킬 설치, JSON 두 파일의 재실행, FFprobe를 통한 H.264 MP4 검증까지 진행합니다. [호환성 실행 기록](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
+| 항목 | 지원 / 검증 범위 |
+| --- | --- |
+| **Node.js** | `engines.node`: `^22.13.0 \|\| ^24.22.3 \|\| >=26.13.1` (Node 27+를 막지 않아요). CI에서 Node 22.13.0(하한), 22.23.5, 24.22.3, 26.13.1을 검증하며 최신 보안 패치 사용을 권장합니다. |
+| **운영체제** | CI에서 Ubuntu 24.04(Linux), Windows Server 2025(Windows), macOS 15의 빈 npm 설치·스킬 설치·재실행·FFprobe H.264 MP4 검증을 확인했습니다. [호환성 실행 기록](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml) |
+| **FFmpeg / FFprobe** | 시스템의 외부 바이너리(`libx264` 포함 FFmpeg, `ffprobe`)가 필요하며 GPL 바이너리는 번들하지 않아요. `--ffmpeg`·`--ffprobe`, `FFMPEG_PATH`·`FFPROBE_PATH`, `DEMO_VIDEO_FFMPEG`·`DEMO_VIDEO_FFPROBE`로 경로를 지정할 수 있습니다. |
+| **Chromium** | `demo-video install-browser`로 Playwright Chromium headless shell을 설치합니다(Linux는 `--with-deps`, 로그인용 일반 창은 `--full`). |
+| **지원 Flow QA 보고서** | 단일 웹 재실행: `flow-qa/suite-1` + `flow-qa/report-1`(`open`, `click`, `fill`, `assertVisible`, `assertText`, `assertUrl`). 교차 환경 여정: `flow-qa/journey-1` + `flow-qa/journey-report-1`(내장 `video/webm`·`video/mp4` 클립 최대 32개 / 40 MiB). |
+| **미검증 범위** | 홀수 비-LTS Node.js(23.x, 25.x), Node.js 27+(엔진 범위는 허용하지만 CI 미실행), Alpine/musl Linux 및 Windows ARM64, `libx264`가 없는 FFmpeg 빌드, 모바일 시뮬레이터 직접 녹화(Demo Video는 `flow-qa/journey-report-1`에 담긴 클립을 합성합니다). |
 
 ## 소스에서 샘플 녹화
 
@@ -45,7 +55,7 @@ npx playwright install chromium --only-shell
 npm run demo:sample -- ./demo-video-sample.mp4
 ```
 
-엄격한 CSP(Content Security Policy)를 적용한 로컬 주문 페이지를 시작합니다. 주문까지 스크롤하고 상세 화면을 새 탭에서 연 뒤 원래 탭으로 돌아가는 흐름을 녹화해요. 결과물은 영어 자막과 클릭 강조가 들어간 390×844 MP4입니다. `npm test`로 새 탭의 첫 문서, CSP 환경의 오버레이 위치, Node 최소 버전을 검증할 수 있어요.
+엄격한 CSP(Content Security Policy)를 적용한 로컬 주문 페이지를 시작합니다. 주문까지 스크롤하고 상세 화면을 새 탭에서 연 뒤 원래 탭으로 돌아가는 흐름을 녹화해요. 결과물은 영어 자막과 클릭 강조가 들어간 390×844 MP4입니다. `npm test`로 새 탭의 첫 문서, CSP 환경의 오버레이 위치, CLI·`doctor` 진단, Node 버전 범위를 검증할 수 있어요.
 
 ## Codex에서 사용하기
 
@@ -58,7 +68,7 @@ npm run demo:sample -- ./demo-video-sample.mp4
 
 ## npm 릴리스
 
-`npm version patch --no-git-tag-version`으로 `package.json`과 `package-lock.json`의 버전을 함께 올리세요. 새 버전을 `main`에 푸시하면 호환성 검사 통과 후 Trusted Publishing으로 npm에 게시합니다. 버전이 같으면 게시를 건너뛰고, 새 릴리스에서는 npm tarball과 소스 커밋을 확인합니다. [릴리스 워크플로](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
+`npm version patch --no-git-tag-version`(또는 `minor`)으로 `package.json`과 `package-lock.json`의 버전을 함께 올리세요. 새 버전을 `main`에 푸시하면 호환성 검사 통과 후 Trusted Publishing으로 npm에 게시합니다. 버전이 같으면 게시를 건너뛰고, 새 릴리스에서는 npm tarball과 소스 커밋을 확인합니다. [릴리스 워크플로](https://github.com/hyeonse-swing/demo-video/actions/workflows/compatibility.yml)
 
 ## 라이선스
 
