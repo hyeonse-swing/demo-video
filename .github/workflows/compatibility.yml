@@ -3,6 +3,8 @@ name: Recording compatibility
 on:
   push:
     branches: [main, 'feat/**']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       verify_registry:

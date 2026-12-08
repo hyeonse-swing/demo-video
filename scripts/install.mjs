@@ -65,8 +65,12 @@ async function install(destination, update) {
     }
   } catch (error) {
     for (const change of changes.reverse()) {
-      if (change.installed) await rename(change.target, join(staging, change.name));
-      if (change.saved) await rename(join(backup, change.name), change.target);
+      try {
+        if (change.installed) await rename(change.target, join(staging, change.name));
+        if (change.saved) await rename(join(backup, change.name), change.target);
+      } catch {
+        // Keep restoring remaining skills and preserve the original install error.
+      }
     }
     throw error;
   } finally {

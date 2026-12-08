@@ -3,10 +3,25 @@
   "version": "0.3.0",
   "description": "Record captioned MP4 replays from saved web QA runs and install two Codex recording skills.",
   "license": "MIT",
+  "author": "Hyeonse Im",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hyeonse-swing/demo-video.git"
   },
+  "homepage": "https://github.com/hyeonse-swing/demo-video#readme",
+  "bugs": {
+    "url": "https://github.com/hyeonse-swing/demo-video/issues"
+  },
+  "keywords": [
+    "demo",
+    "video",
+    "mp4",
+    "playwright",
+    "ffmpeg",
+    "qa",
+    "flow-qa",
+    "codex"
+  ],
   "type": "module",
   "bin": {
     "demo-video": "./bin/demo-video.mjs"
@@ -16,6 +31,7 @@
     "scripts/install.mjs",
     "skills/demo-video",
     "skills/demo-video-profile",
+    "llms.txt",
     "README.ko.md"
   ],
   "publishConfig": {
