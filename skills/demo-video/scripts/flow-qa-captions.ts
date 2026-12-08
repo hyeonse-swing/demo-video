@@ -54,9 +54,9 @@ export async function assembleCaptionedReplay(sidecar: string, output: string, c
   // concatenated frames so FFmpeg presents the padded cards at the intended rate.
   filters.push(`${outputs}concat=n=${captions.length}:v=1:a=0,setpts=N/(${framesPerSecond}*TB),fps=${framesPerSecond}[out]`);
   execFileSync(ffmpeg, [
-    '-y', '-filter_complex_threads', '2', '-i', segment.file,
-    ...files.flatMap((file) => ['-i', file]),
+    '-y', '-filter_complex_threads', '2', '-protocol_whitelist', 'file,pipe', '-i', segment.file,
+    ...files.flatMap((file) => ['-protocol_whitelist', 'file,pipe', '-i', file]),
     '-filter_complex', filters.join(';'), '-map', '[out]',
     '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output,
-  ], { stdio: 'inherit' });
+  ], { stdio: 'inherit', timeout: 5 * 60_000 });
 }

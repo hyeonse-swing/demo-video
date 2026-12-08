@@ -215,7 +215,7 @@ export function assemble(sidecarPath: string, output: string, ffmpeg = resolveFf
   const labels: string[] = [];
   let n = 0;
   sidecar.forEach((seg, i) => {
-    args.push('-i', seg.file);
+    args.push('-protocol_whitelist', 'file,pipe', '-i', seg.file);
     let from = seg.start;
     const keep: [number, number][] = [];
     for (const c of [...seg.cuts].sort((a, b) => a.start - b.start)) {
@@ -234,5 +234,5 @@ export function assemble(sidecarPath: string, output: string, ffmpeg = resolveFf
   filters.push(`${labels.join('')}concat=n=${n}:v=1:a=0[out]`);
   args.push('-filter_complex', filters.join(';'), '-map', '[out]',
     '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output);
-  execFileSync(ffmpeg, args, { stdio: 'inherit' });
+  execFileSync(ffmpeg, args, { stdio: 'inherit', timeout: 5 * 60_000 });
 }

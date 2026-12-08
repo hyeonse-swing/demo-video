@@ -1,6 +1,6 @@
 # Demo Video
 
-[English](README.md) · **한국어**
+[English](https://github.com/hyeonse-swing/demo-video/blob/main/README.md) · **한국어**
 
 웹 흐름을 자막 MP4로 녹화하고, 앱의 실행 설정을 재사용할 수 있게 저장하는 Codex 스킬 두 가지를 제공합니다. GitHub PR, 웹 URL, 저장된 Flow QA 실행에서 시작할 수 있어요. 자막 카드는 Hyeonse Design System의 둥근 모서리 스타일을 사용합니다.
 
@@ -20,7 +20,7 @@ demo-video install-skills
 
 설치 명령은 PowerShell과 Unix 셸에서 실행할 수 있어요. Codex에서도 쓰려면 `demo-video install-skills`로 두 스킬을 `~/.codex/skills` 또는 `CODEX_HOME` 아래의 스킬 폴더에 복사하세요. 경로를 직접 지정할 수 있고, 기존 복사본을 백업하고 교체하려면 `--update`를 붙이면 됩니다. 앱 프로필은 사용자 로컬 설정에 보관합니다.
 
-Linux에서 Chromium 시스템 라이브러리가 빠져 있다면 `demo-video install-browser`에 `--with-deps`를 추가하세요. 녹화 전 로그인에 일반 브라우저 창이 필요하면 `demo-video install-browser --full`을 실행하세요. [로그인 상태 전달 절차](skills/demo-video/references/recording.md#sign-in-before-recording)
+Linux에서 Chromium 시스템 라이브러리가 빠져 있다면 `demo-video install-browser`에 `--with-deps`를 추가하세요. 녹화 전 로그인에 일반 브라우저 창이 필요하면 `demo-video install-browser --full`을 실행하세요. [로그인 상태 전달 절차](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/recording.md#sign-in-before-recording)
 
 FFmpeg나 FFprobe가 `PATH`에 없다면 `demo-video doctor`나 `demo-video replay`에 `--ffmpeg <경로>`·`--ffprobe <경로>`를 넘기거나 `FFMPEG_PATH`·`FFPROBE_PATH`(또는 `DEMO_VIDEO_FFMPEG`·`DEMO_VIDEO_FFPROBE`) 환경 변수를 지정하면 됩니다. 바이너리가 없거나 `libx264` 인코더가 빠져 있으면 `demo-video doctor`가 부족한 기능과 OS별 설치 명령(`brew`, `apt-get`, `winget`, `choco`)을 함께 안내해요.
 
@@ -30,7 +30,7 @@ FFmpeg나 FFprobe가 `PATH`에 없다면 `demo-video doctor`나 `demo-video repl
 demo-video replay ./saved-run --case TC-001 --out ./demo.mp4
 ```
 
-`saved-run` 폴더에 `suite.json`과 `qa-report.json`을 넣으면 됩니다. Demo Video는 자체 Playwright·tsx 런타임으로 실행해요. `--dry-run`을 붙이면 대상 사이트에 접속하기 전에 두 파일을 검증할 수 있습니다. 기본 자막은 영어이고, `--lang ko`로 한국어를 선택할 수 있어요. 종료 코드 2는 검증 실패가 담긴 MP4를 생성했다는 뜻입니다. [Flow QA 재실행 안내](skills/demo-video/references/flow-qa.md)
+`saved-run` 폴더에 `suite.json`과 `qa-report.json`을 넣으면 됩니다. Demo Video는 자체 Playwright·tsx 런타임으로 실행해요. `--dry-run`을 붙이면 대상 사이트에 접속하기 전에 두 파일을 검증할 수 있습니다. 기본 자막은 영어이고, `--lang ko`로 한국어를 선택할 수 있어요. 종료 코드 2는 검증 실패가 담긴 MP4를 생성했다는 뜻입니다. [Flow QA 재실행 안내](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/flow-qa.md)
 
 여러 환경을 오간 QA도 같은 명령으로 영상으로 만들어요. 두 JSON에 담긴 어드민·앱·웹 녹화를 실행 순서대로 합치고, 저장된 검증 결과와 실패 단계를 자막으로 표시합니다.
 
@@ -64,7 +64,7 @@ npm run demo:sample -- ./demo-video-sample.mp4
 - `$demo-video 저장된 Flow QA 실행의 TC-001을 녹화해줘.`
 - `$demo-video-profile 이 앱의 녹화 프로필을 만들어줘.`
 
-[웹 녹화](skills/demo-video/references/recording.md) · [GitHub PR 설정](skills/demo-video/references/pull-request.md) · [앱 프로필](skills/demo-video/references/app-profiles.md)
+[웹 녹화](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/recording.md) · [GitHub PR 설정](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/pull-request.md) · [앱 프로필](https://github.com/hyeonse-swing/demo-video/blob/main/skills/demo-video/references/app-profiles.md)
 
 ## npm 릴리스
 
@@ -72,4 +72,4 @@ npm run demo:sample -- ./demo-video-sample.mp4
 
 ## 라이선스
 
-이 프로젝트에는 [MIT 라이선스](LICENSE)가 적용됩니다.
+이 프로젝트에는 [MIT 라이선스](https://github.com/hyeonse-swing/demo-video/blob/main/LICENSE)가 적용됩니다.

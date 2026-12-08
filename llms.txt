@@ -1,0 +1,28 @@
+# @ihyeon/demo-video
+
+> Record captioned H.264 MP4 replays from GitHub PRs, web URLs, or saved Flow QA runs (`suite.json` + `qa-report.json`), and install two Codex recording skills.
+
+## CLI
+
+- `demo-video --version`
+- `demo-video install-browser [--with-deps] [--full]`
+- `demo-video doctor [--ffmpeg <path>] [--ffprobe <path>]`
+- `demo-video install-skills [--update] [skills-dir]`
+- `demo-video replay <saved-run-dir> --case <CASE_ID> --out <output.mp4> [--lang en|ko] [--dry-run]`
+
+## Exit codes (`replay`)
+
+- `0`: Passing replay MP4 generated (or `--dry-run` verified)
+- `2`: Failing replay MP4 generated with the failing step captioned
+- `1`: Invalid arguments, missing files, snapshot hash mismatch, or runtime error
+
+## Bundled skills
+
+- `skills/demo-video/SKILL.md`
+- `skills/demo-video-profile/SKILL.md`
+
+## Links
+
+- Compatibility hub: https://qa.hyeonse.dev/
+- Repository: https://github.com/hyeonse-swing/demo-video
+- npm: https://www.npmjs.com/package/@ihyeon/demo-video
