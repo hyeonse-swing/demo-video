@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { renderCards, replayViewport, type ReplayCaption } from './flow-qa-captions';
+import { resolveFfmpeg, resolveFfprobe } from './ffmpeg.mjs';
 
 type Step = { number: number; type: string; status: string; startMs?: number };
 type Clip = { mediaType: 'video/mp4' | 'video/webm'; startMs: number; data: string };
@@ -21,8 +22,8 @@ const actions: Record<string, [string, string]> = {
   assertUrl: ['Check URL', '주소 확인'], act: ['Agent action', '에이전트 동작'], assertAgent: ['Agent check', '에이전트 확인'],
 };
 
-const ffmpeg = process.env.DEMO_VIDEO_FFMPEG || 'ffmpeg';
-const ffprobe = process.env.DEMO_VIDEO_FFPROBE || 'ffprobe';
+const ffmpeg = resolveFfmpeg();
+const ffprobe = resolveFfprobe();
 const dimension = replayViewport.width + 'x' + replayViewport.height;
 const canvas = 'color=c=0x141b29:s=' + dimension + ':r=30';
 const localInput = ['-protocol_whitelist', 'file,pipe'];

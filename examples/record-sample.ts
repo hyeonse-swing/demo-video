@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   assemble, caption, finish, highlight, startRecording,
 } from '../skills/demo-video/scripts/record';
+import { resolveFfmpeg } from '../skills/demo-video/scripts/ffmpeg.mjs';
 import { startSampleSite } from './fixture';
 
 async function main() {
@@ -36,7 +37,7 @@ async function main() {
         await popup.close();
         await caption(page, 'Back to the order list', undefined, 750);
         const movie = join(work, 'sample.mp4');
-        assemble(await finish(context, work), movie, process.env.DEMO_VIDEO_FFMPEG);
+        assemble(await finish(context, work), movie, resolveFfmpeg());
         await copyFile(movie, output, constants.COPYFILE_EXCL);
         console.log(output);
       } finally {

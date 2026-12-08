@@ -44,7 +44,9 @@ export async function startSampleSite({ strict = false } = {}) {
   const { port } = server.address() as { port: number };
   return {
     url: 'http://127.0.0.1:' + port,
-    close: () => new Promise<void>((resolve, reject) =>
-      server.close((error) => error ? reject(error) : resolve())),
+    close: () => new Promise<void>((resolve, reject) => {
+      server.closeAllConnections?.();
+      server.close((error) => error ? reject(error) : resolve());
+    }),
   };
 }

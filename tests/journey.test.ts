@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { readJourney } from '../skills/demo-video/scripts/journey-contract.mjs';
+import { resolveFfmpeg, resolveFfprobe } from '../skills/demo-video/scripts/ffmpeg.mjs';
 
 const cli = fileURLToPath(new URL('../bin/demo-video.mjs', import.meta.url));
 const stage = { target: 'admin', platform: 'web', title: 'Admin', steps: [{ type: 'assertText' }] };
@@ -19,7 +20,7 @@ test('a saved journey video preserves the failure and consumes only its two JSON
   const temp = await mkdtemp(join(tmpdir(), 'demo-journey-test-'));
   try {
     const input = join(temp, 'capture.webm');
-    const ffmpeg = process.env.DEMO_VIDEO_FFMPEG || 'ffmpeg';
+    const ffmpeg = resolveFfmpeg();
     execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=320x240:r=30:d=0.6', '-c:v', 'libvpx-vp9', input]);
     const footage = await readFile(input);
     await rm(input);
@@ -44,7 +45,7 @@ test('a saved journey video preserves the failure and consumes only its two JSON
     const rendered = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 45_000 });
     assert.equal(rendered.status, 2, rendered.stderr || rendered.stdout);
     assert.match(rendered.stdout, /admin → app → web.*original failed/);
-    const metadata = JSON.parse(execFileSync(process.env.DEMO_VIDEO_FFPROBE || 'ffprobe',
+    const metadata = JSON.parse(execFileSync(resolveFfprobe(),
       ['-v', 'error', '-show_entries', 'stream=codec_name,width,height', '-of', 'json', output], { encoding: 'utf8' }));
     assert.deepEqual(metadata.streams, [{ codec_name: 'h264', width: 1280, height: 720 }]);
 

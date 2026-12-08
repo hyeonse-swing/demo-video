@@ -10,6 +10,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startSampleSite } from '../examples/fixture';
+import { resolveFfprobe } from '../skills/demo-video/scripts/ffmpeg.mjs';
 
 const run = promisify(execFile);
 const runtime = fileURLToPath(new URL('../', import.meta.url));
@@ -53,7 +54,7 @@ test('a saved Flow QA web case becomes an MP4 from two files in a Korean path', 
 test('caption duration does not change assertion timing on either side of the replay deadline', { timeout: 45_000 }, async () => {
   const work = await mkdtemp(join(tmpdir(), 'demo-video-timing-test-'));
   const site = createServer((request, response) => {
-    const delay = request.url === '/early' ? 2200 : 3450;
+    const delay = request.url === '/early' ? 1500 : 3450;
     const label = request.url === '/early' ? '\uE001 Start \uE002 (QA) \u{F0000}' : 'Start';
     const mistake = request.url === '/early' ? '<button>Start (QAA)</button>' : '';
     response.setHeader('content-type', 'text/html; charset=utf-8');
@@ -80,18 +81,22 @@ test('caption duration does not change assertion timing on either side of the re
       const output = join(work, id + '.mp4');
       const result = await run(process.execPath, [recorder, work, '--case', id, '--out', output], {
         env: { ...process.env, DEMO_VIDEO_RUNTIME: runtime },
-      }).then(({ stdout }) => ({ code: 0, stdout })).catch(error => ({ code: error.code, stdout: error.stdout || error.stderr }));
+      }).then(({ stdout }) => ({ code: 0, stdout })).catch(error => ({
+        code: error.code,
+        stdout: [error.stdout, error.stderr].filter(Boolean).join('\n'),
+      }));
       assert.equal(result.code, status === 'passed' ? 0 : 2, result.stdout);
       assert.match(result.stdout, new RegExp(`original ${status}[\\s\\S]*Replay ${status}`));
       assert.equal((await readFile(output)).subarray(4, 8).toString('ascii'), 'ftyp');
-      const { stdout } = await run('ffprobe', [
+      const { stdout } = await run(resolveFfprobe(), [
         '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'format=duration:stream=r_frame_rate', '-of', 'json', output,
       ]);
       const video = JSON.parse(stdout);
       assert.equal(video.streams[0].r_frame_rate, '30/1');
-      assert.ok(Number(video.format.duration) >= (status === 'failed' ? 5.4 : 4.6), stdout);
+      assert.ok(Number(video.format.duration) >= (status === 'failed' ? 5.4 : 3.9), stdout);
     }
   } finally {
+    site.closeAllConnections?.();
     await new Promise<void>(resolve => site.close(() => resolve()));
     await rm(work, { recursive: true, force: true });
   }

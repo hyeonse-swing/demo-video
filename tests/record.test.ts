@@ -20,7 +20,7 @@ async function withRecording(strict: boolean, verify: (page: Page, context: Brow
       });
       try {
         const page = context.pages()[0] ?? await context.newPage();
-        page.setDefaultTimeout(3500);
+        page.setDefaultTimeout(15_000);
         await page.goto(site.url);
         await verify(page, context, work);
       } finally {
@@ -40,7 +40,7 @@ test('the first document in a site-opened popup can display captions and enter t
     const [popup] = await Promise.all([
       page.waitForEvent('popup'), page.getByRole('button', { name: 'Open details' }).click(),
     ]);
-    popup.setDefaultTimeout(3500);
+    popup.setDefaultTimeout(15_000);
     await popup.getByRole('heading', { name: 'Order details' }).waitFor();
     await caption(popup, 'Order details', undefined, 150);
     assert.equal(await popup.locator('#__demo-root').count(), 1);

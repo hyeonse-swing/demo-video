@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { defaultOverlayPath, overlaySource } from './record';
+import { resolveFfmpeg } from './ffmpeg.mjs';
 
 export type ReplayCaption = { at: number; title: string; subtitle: string; label: string };
 export const replayViewport = { width: 1280, height: 720 };
@@ -31,7 +32,7 @@ export async function renderCards(captions: ReplayCaption[], directory: string) 
 }
 
 export async function assembleCaptionedReplay(sidecar: string, output: string, captions: ReplayCaption[],
-  ffmpeg = 'ffmpeg') {
+  ffmpeg = resolveFfmpeg()) {
   const [segment] = JSON.parse(await readFile(sidecar, 'utf8')) as { file: string; start: number; end: number }[];
   if (!segment || captions.length < 2) throw new Error('The replay has no playable video.');
   const files = await renderCards(captions, 'video');

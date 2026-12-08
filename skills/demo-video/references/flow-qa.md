@@ -7,7 +7,7 @@ demo-video replay \
   /path/to/workspace/.flowqa/runs/RUN_ID --case TC-001 --out /path/to/demo.mp4 --dry-run
 ```
 
-For an npm installation, use `demo-video doctor` to check Chromium, FFmpeg and FFprobe. Set `DEMO_VIDEO_FFMPEG` to an explicit FFmpeg binary if needed. For a GitHub skill installation, use `node <installed-skill>/scripts/flow-qa.mjs` with the same arguments. That script uses the runtime at `DEMO_VIDEO_RUNTIME` or `~/.cache/demo-video/runtime/`. [Recorder setup](recording.md)
+For an npm installation, use `demo-video doctor` to check Chromium, FFmpeg (with `libx264`), and FFprobe. Pass `--ffmpeg` / `--ffprobe` or set `FFMPEG_PATH` / `FFPROBE_PATH` (or `DEMO_VIDEO_FFMPEG` / `DEMO_VIDEO_FFPROBE`) if the binaries are outside `PATH`. For a GitHub skill installation, use `node <installed-skill>/scripts/flow-qa.mjs` with the same arguments. That script uses the runtime at `DEMO_VIDEO_RUNTIME` or `~/.cache/demo-video/runtime/`. [Recorder setup](recording.md)
 
 Captions default to English (`--lang en`). Use `--lang ko` when the user requests Korean captions. The app UI follows the target's own locale.
 

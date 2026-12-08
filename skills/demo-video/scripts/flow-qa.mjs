@@ -1,17 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { copyFile, cp, lstat, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdtemp, open, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { assertSupportedNode } from './node-version.mjs';
+import { resolveFfmpeg, resolveFfprobe } from './ffmpeg.mjs';
 import { readJourney } from './journey-contract.mjs';
 
 const usage = 'Usage: ' + (process.env.DEMO_VIDEO_REPLAY_COMMAND || 'node flow-qa.mjs')
-  + ' <run-directory> --case <id> --out <video.mp4> [--lang ko|en] [--dry-run]';
+  + ' <run-directory> --case <id> --out <video.mp4> [--lang ko|en] [--dry-run] [--ffmpeg <path>] [--ffprobe <path>]';
 const id = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 const runId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const locators = new Set(['role', 'text', 'label', 'testId']);
@@ -64,7 +65,13 @@ function readStep(step, target, index) {
 }
 
 async function readLocalJsonFile(file, maxBytes) {
-  const handle = await open(file, constants.O_RDONLY);
+  let handle;
+  try {
+    handle = await open(file, constants.O_RDONLY);
+  } catch (error) {
+    if (error?.code === 'ENOENT') throw new Error('Missing required input file: ' + file);
+    throw error;
+  }
   try {
     const info = await handle.stat();
     if (!info.isFile() || info.size > maxBytes) throw new Error('The saved JSON file is missing or exceeds the size limit.');
@@ -77,6 +84,14 @@ async function readLocalJsonFile(file, maxBytes) {
 }
 
 async function readReplay(directory, caseId) {
+  let dirInfo;
+  try {
+    dirInfo = await stat(directory);
+  } catch (error) {
+    if (error?.code === 'ENOENT') throw new Error('Run directory not found: ' + directory);
+    throw error;
+  }
+  if (!dirInfo.isDirectory()) throw new Error('Run path is not a directory: ' + directory);
   const [snapshot, reportText] = await Promise.all([
     readLocalJsonFile(join(directory, 'suite.json'), 16 * 1024 * 1024),
     readLocalJsonFile(join(directory, 'qa-report.json'), 80 * 1024 * 1024),
@@ -116,7 +131,7 @@ async function readReplay(directory, caseId) {
   return { caseId, target: target.href, steps, originalRun: report.runId, originalStatus: result.status };
 }
 
-async function record(replay, output) {
+async function record(replay, output, binaries = {}) {
   const runtime = resolve(process.env.DEMO_VIDEO_RUNTIME || join(homedir(), '.cache', 'demo-video', 'runtime'));
   const fromRuntime = createRequire(join(runtime, 'package.json'));
   const fromScript = createRequire(import.meta.url);
@@ -136,16 +151,22 @@ async function record(replay, output) {
     catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
     if (localPlaywright !== playwright) {
       // A skill copied outside its npm tree can still use a configured runtime.
-      await Promise.all([entry, 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs'].map((file) =>
+      await Promise.all([entry, 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs', 'ffmpeg.mjs'].map((file) =>
         copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
       await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
       await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');
       source = join(temporary, entry);
     }
     await writeFile(join(temporary, 'case.json'), JSON.stringify(replay), { mode: 0o600 });
+    const childEnv = {
+      ...process.env,
+      PATH: join(runtime, 'bin') + delimiter + (process.env.PATH ?? ''),
+      DEMO_VIDEO_FFMPEG: resolveFfmpeg(binaries.ffmpeg),
+      DEMO_VIDEO_FFPROBE: resolveFfprobe(binaries.ffprobe),
+    };
     const run = spawnSync(process.execPath, [tsx, source], {
       cwd: temporary, encoding: 'utf8', timeout: 300000,
-      env: { ...process.env, PATH: join(runtime, 'bin') + delimiter + (process.env.PATH ?? '') },
+      env: childEnv,
     });
     if (run.error) throw run.error;
     if (run.status !== 0 && run.status !== 2) throw new Error('Demo Video could not finish the recording. ' + run.stderr.trim());
@@ -161,8 +182,9 @@ try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      help: { type: 'boolean' }, case: { type: 'string' }, out: { type: 'string' },
+      help: { type: 'boolean', short: 'h' }, case: { type: 'string' }, out: { type: 'string' },
       lang: { type: 'string', default: 'en' }, 'dry-run': { type: 'boolean' },
+      ffmpeg: { type: 'string' }, ffprobe: { type: 'string' },
     },
   });
   if (values.help) {
@@ -176,7 +198,11 @@ try {
     if (await lstat(output).catch((error) => { if (error.code !== 'ENOENT') throw error; })) {
       throw new Error('Choose a new output path. A file already exists there.');
     }
-    if (!(await lstat(dirname(output))).isDirectory()) throw new Error('Choose an existing output directory.');
+    const outputDir = await stat(dirname(output)).catch((error) => {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return undefined;
+      throw error;
+    });
+    if (!outputDir?.isDirectory()) throw new Error('Choose an existing output directory.');
     const replay = await readReplay(resolve(positionals[0]), values.case);
     const journey = replay.kind === 'journey';
     const targets = journey ? replay.phases.map(phase => phase.target).join(' → ') : replay.target;
@@ -184,7 +210,9 @@ try {
     if (!values['dry-run']) {
       if (journey && !replay.recorded) throw new Error('This journey report was saved without screen recording.');
       process.umask(0o077);
-      const outcome = await record({ ...replay, language: values.lang }, output);
+      const outcome = await record({ ...replay, language: values.lang }, output, {
+        ffmpeg: values.ffmpeg, ffprobe: values.ffprobe,
+      });
       console.log((journey ? 'Recorded QA ' : 'Replay ') + outcome + ' · ' + output);
       if (outcome !== 'passed') process.exitCode = 2;
     }

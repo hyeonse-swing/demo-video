@@ -3,6 +3,7 @@ import type { Page } from 'playwright';
 import { expect } from 'playwright/test';
 import { defaultOverlayPath, finish, recordingOffset, startRecording } from './record';
 import { assembleCaptionedReplay, replayViewport, type ReplayCaption } from './flow-qa-captions';
+import { resolveFfmpeg } from './ffmpeg.mjs';
 
 type Query = {
   by: 'role' | 'text' | 'label' | 'testId';
@@ -130,10 +131,10 @@ async function main() {
   });
   try {
     const page = context.pages()[0] ?? await context.newPage();
-    page.setDefaultTimeout(10_000);
+    page.setDefaultTimeout(15_000);
     const { passed, captions } = await replaySteps(page, replay);
     const sidecar = await finish(context, 'video');
-    await assembleCaptionedReplay(sidecar, 'captioned.mp4', captions, process.env.DEMO_VIDEO_FFMPEG);
+    await assembleCaptionedReplay(sidecar, 'captioned.mp4', captions, resolveFfmpeg());
     if (!passed) process.exitCode = 2;
   } finally {
     await context.close().catch(() => {});

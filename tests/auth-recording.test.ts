@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium } from 'playwright';
 import { assemble, caption, finish, startRecording } from '../skills/demo-video/scripts/record';
+import { resolveFfmpeg } from '../skills/demo-video/scripts/ffmpeg.mjs';
 
 const overlay = fileURLToPath(new URL('../skills/demo-video/scripts/overlay.js', import.meta.url));
 
@@ -68,12 +69,13 @@ test('login session cookies survive the switch to recording without filming the 
       assert.equal(await page.getByLabel('Password').count(), 0);
       await caption(page, 'Account after sign-in', undefined, 650);
       const clip = join(work, 'account.mp4');
-      assemble(await finish(recording, work), clip, process.env.DEMO_VIDEO_FFMPEG);
+      assemble(await finish(recording, work), clip, resolveFfmpeg());
       assert.equal((await readFile(clip)).subarray(4, 8).toString('ascii'), 'ftyp');
     } finally {
       await recording.close();
     }
   } finally {
+    site.closeAllConnections?.();
     await new Promise<void>(resolve => site.close(() => resolve()));
     await rm(work, { recursive: true, force: true });
   }
