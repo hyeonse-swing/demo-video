@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { defaultOverlayPath, overlaySource } from './record';
+import { defaultOverlayPath, overlaySource } from './record.js';
 import { resolveFfmpeg } from './ffmpeg.mjs';
 
 export type ReplayCaption = { at: number; title: string; subtitle: string; label: string };

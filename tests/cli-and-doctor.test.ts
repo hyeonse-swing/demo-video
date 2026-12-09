@@ -11,14 +11,15 @@ import {
   checkFfprobe,
   ffmpegInstallHint,
   resolveFfmpeg,
+  resolveFfmpegBinaries,
   resolveFfprobe,
 } from '../skills/demo-video/scripts/ffmpeg.mjs';
 
 const cli = fileURLToPath(new URL('../bin/demo-video.mjs', import.meta.url));
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-function runCli(args: string[], env: NodeJS.ProcessEnv = process.env) {
-  return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env, timeout: 30_000 });
+function runCli(args: string[], env: NodeJS.ProcessEnv = process.env, cwd?: string) {
+  return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env, cwd, timeout: 30_000 });
 }
 
 function locateBinary(fallback: string, configured?: string) {
@@ -118,6 +119,7 @@ test('FFmpeg/FFprobe binary resolution, OS install hints, and capability classif
   assert.equal(missing.reason, 'missing-binary');
   assert.match(missing.message, /binary not found/);
   assert.match(missing.message, /apt-get install -y ffmpeg/);
+  assert.match(missing.message, /ffmpeg-static/);
 
   const noX264 = checkFfmpeg('/usr/bin/ffmpeg', {
     platform: 'win32',
@@ -127,6 +129,7 @@ test('FFmpeg/FFprobe binary resolution, OS install hints, and capability classif
   assert.equal(noX264.reason, 'missing-libx264');
   assert.match(noX264.message, /missing libx264 encoder/);
   assert.match(noX264.message, /winget install Gyan\.FFmpeg/);
+  assert.match(noX264.message, /ffmpeg-static/);
 
   const valid = checkFfmpeg('/usr/bin/ffmpeg', {
     platform: 'darwin',
@@ -141,6 +144,125 @@ test('FFmpeg/FFprobe binary resolution, OS install hints, and capability classif
   assert.equal(missingProbe.ok, false);
   assert.equal(missingProbe.reason, 'missing-binary');
   assert.match(missingProbe.message, /brew install ffmpeg/);
+  assert.match(missingProbe.message, /ffprobe-static/);
+});
+
+test('FFmpeg/FFprobe optional package fallback and precedence when PATH has no binaries', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'demo-video-opt-pkg-'));
+  try {
+    const emptyPathDir = join(work, 'empty-bin');
+    const pathBinDir = join(work, 'path-bin');
+    const consumer = join(work, 'consumer');
+    const fakeFfmpeg = join(work, process.platform === 'win32' ? 'fake-ffmpeg.exe' : 'fake-ffmpeg');
+    const fakeFfprobe = join(work, process.platform === 'win32' ? 'fake-ffprobe.exe' : 'fake-ffprobe');
+    const pathFfmpeg = join(pathBinDir, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+    const pathFfprobe = join(pathBinDir, process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe');
+
+    await mkdir(emptyPathDir, { recursive: true });
+    await mkdir(pathBinDir, { recursive: true });
+    await mkdir(join(consumer, 'node_modules', '@ffmpeg-installer', 'ffmpeg'), { recursive: true });
+    await mkdir(join(consumer, 'node_modules', '@ffprobe-installer', 'ffprobe'), { recursive: true });
+    await writeFile(fakeFfmpeg, '#!/bin/sh\necho ok\n');
+    await writeFile(fakeFfprobe, '#!/bin/sh\necho ok\n');
+    await writeFile(pathFfmpeg, '#!/bin/sh\necho ok\n');
+    await writeFile(pathFfprobe, '#!/bin/sh\necho ok\n');
+    if (process.platform !== 'win32') {
+      await chmod(fakeFfmpeg, 0o755);
+      await chmod(fakeFfprobe, 0o755);
+      await chmod(pathFfmpeg, 0o755);
+      await chmod(pathFfprobe, 0o755);
+    }
+
+    // Install @ffmpeg-installer/ffmpeg and @ffprobe-installer/ffprobe first
+    await writeFile(
+      join(consumer, 'node_modules', '@ffmpeg-installer', 'ffmpeg', 'package.json'),
+      JSON.stringify({ name: '@ffmpeg-installer/ffmpeg', version: '1.0.0', main: 'index.js' }),
+    );
+    await writeFile(
+      join(consumer, 'node_modules', '@ffmpeg-installer', 'ffmpeg', 'index.js'),
+      `module.exports = { path: ${JSON.stringify(fakeFfmpeg)} };\n`,
+    );
+    await writeFile(
+      join(consumer, 'node_modules', '@ffprobe-installer', 'ffprobe', 'package.json'),
+      JSON.stringify({ name: '@ffprobe-installer/ffprobe', version: '1.0.0', main: 'index.js' }),
+    );
+    await writeFile(
+      join(consumer, 'node_modules', '@ffprobe-installer', 'ffprobe', 'index.js'),
+      `module.exports = { path: ${JSON.stringify(fakeFfprobe)} };\n`,
+    );
+
+    const noPathEnv = { PATH: emptyPathDir };
+    const fromInstaller = resolveFfmpegBinaries({ env: noPathEnv, cwd: consumer });
+    assert.deepEqual(fromInstaller.ffmpeg, { binary: fakeFfmpeg, source: 'package', detail: '@ffmpeg-installer/ffmpeg' });
+    assert.deepEqual(fromInstaller.ffprobe, { binary: fakeFfprobe, source: 'package', detail: '@ffprobe-installer/ffprobe' });
+
+    // Adding ffmpeg-static and ffprobe-static takes precedence over @*-installer/*
+    const staticFfmpeg = join(work, process.platform === 'win32' ? 'static-ffmpeg.exe' : 'static-ffmpeg');
+    const staticFfprobe = join(work, process.platform === 'win32' ? 'static-ffprobe.exe' : 'static-ffprobe');
+    await writeFile(staticFfmpeg, '#!/bin/sh\necho ok\n');
+    await writeFile(staticFfprobe, '#!/bin/sh\necho ok\n');
+    await mkdir(join(consumer, 'node_modules', 'ffmpeg-static'), { recursive: true });
+    await mkdir(join(consumer, 'node_modules', 'ffprobe-static'), { recursive: true });
+    await writeFile(
+      join(consumer, 'node_modules', 'ffmpeg-static', 'package.json'),
+      JSON.stringify({ name: 'ffmpeg-static', version: '1.0.0', main: 'index.js' }),
+    );
+    await writeFile(
+      join(consumer, 'node_modules', 'ffmpeg-static', 'index.js'),
+      `module.exports = ${JSON.stringify(staticFfmpeg)};\n`,
+    );
+    await writeFile(
+      join(consumer, 'node_modules', 'ffprobe-static', 'package.json'),
+      JSON.stringify({ name: 'ffprobe-static', version: '1.0.0', main: 'index.js' }),
+    );
+    await writeFile(
+      join(consumer, 'node_modules', 'ffprobe-static', 'index.js'),
+      `module.exports = { path: ${JSON.stringify(staticFfprobe)} };\n`,
+    );
+
+    const fromStatic = resolveFfmpegBinaries({ env: noPathEnv, cwd: consumer });
+    assert.deepEqual(fromStatic.ffmpeg, { binary: staticFfmpeg, source: 'package', detail: 'ffmpeg-static' });
+    assert.deepEqual(fromStatic.ffprobe, { binary: staticFfprobe, source: 'package', detail: 'ffprobe-static' });
+
+    // System PATH overrides optional packages
+    const fromPath = resolveFfmpegBinaries({ env: { PATH: pathBinDir }, cwd: consumer });
+    assert.deepEqual(fromPath.ffmpeg, { binary: pathFfmpeg, source: 'path' });
+    assert.deepEqual(fromPath.ffprobe, { binary: pathFfprobe, source: 'path' });
+
+    // FFMPEG_PATH overrides PATH
+    const fromStdEnv = resolveFfmpegBinaries({
+      env: { PATH: pathBinDir, FFMPEG_PATH: '/env/ffmpeg', FFPROBE_PATH: '/env/ffprobe' },
+      cwd: consumer,
+    });
+    assert.deepEqual(fromStdEnv.ffmpeg, { binary: '/env/ffmpeg', source: 'env', detail: 'FFMPEG_PATH' });
+    assert.deepEqual(fromStdEnv.ffprobe, { binary: '/env/ffprobe', source: 'env', detail: 'FFPROBE_PATH' });
+
+    // DEMO_VIDEO_FFMPEG overrides FFMPEG_PATH
+    const fromDemoEnv = resolveFfmpegBinaries({
+      env: {
+        PATH: pathBinDir,
+        FFMPEG_PATH: '/env/ffmpeg',
+        DEMO_VIDEO_FFMPEG: '/demo/ffmpeg',
+        FFPROBE_PATH: '/env/ffprobe',
+        DEMO_VIDEO_FFPROBE: '/demo/ffprobe',
+      },
+      cwd: consumer,
+    });
+    assert.deepEqual(fromDemoEnv.ffmpeg, { binary: '/demo/ffmpeg', source: 'env', detail: 'DEMO_VIDEO_FFMPEG' });
+    assert.deepEqual(fromDemoEnv.ffprobe, { binary: '/demo/ffprobe', source: 'env', detail: 'DEMO_VIDEO_FFPROBE' });
+
+    // Explicit flag overrides everything
+    const fromFlag = resolveFfmpegBinaries({
+      ffmpeg: '/flag/ffmpeg',
+      ffprobe: '/flag/ffprobe',
+      env: { PATH: pathBinDir, DEMO_VIDEO_FFMPEG: '/demo/ffmpeg', DEMO_VIDEO_FFPROBE: '/demo/ffprobe' },
+      cwd: consumer,
+    });
+    assert.deepEqual(fromFlag.ffmpeg, { binary: '/flag/ffmpeg', source: 'flag' });
+    assert.deepEqual(fromFlag.ffprobe, { binary: '/flag/ffprobe', source: 'flag' });
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 });
 
 test('doctor reports missing binaries, invalid binaries, missing libx264, and accepts custom paths', { timeout: 120_000 }, async () => {
@@ -194,13 +316,42 @@ test('doctor reports missing binaries, invalid binaries, missing libx264, and ac
     const okFlags = runCli(['doctor', '--ffmpeg', realFfmpeg, '--ffprobe', realFfprobe], cleanEnv);
     assert.equal(okFlags.status, 0, okFlags.stderr);
     assert.match(okFlags.stdout, /OK  Chromium/);
-    assert.match(okFlags.stdout, /OK  FFmpeg with libx264/);
-    assert.match(okFlags.stdout, /OK  FFprobe/);
+    assert.match(okFlags.stdout, /OK  FFmpeg with libx264 \(flag\)/);
+    assert.match(okFlags.stdout, /OK  FFprobe \(flag\)/);
 
     const okEnv = runCli(['doctor'], { ...cleanEnv, FFMPEG_PATH: realFfmpeg, FFPROBE_PATH: realFfprobe });
     assert.equal(okEnv.status, 0, okEnv.stderr);
-    assert.match(okEnv.stdout, /OK  FFmpeg with libx264/);
-    assert.match(okEnv.stdout, /OK  FFprobe/);
+    assert.match(okEnv.stdout, /OK  FFmpeg with libx264 \(env: FFMPEG_PATH\)/);
+    assert.match(okEnv.stdout, /OK  FFprobe \(env: FFPROBE_PATH\)/);
+
+    // Optional package fallback in a consumer dir with PATH lacking ffmpeg/ffprobe
+    const optConsumer = join(work, 'opt-consumer');
+    const emptyBin = join(work, 'empty-path');
+    await mkdir(emptyBin, { recursive: true });
+    await mkdir(join(optConsumer, 'node_modules', 'ffmpeg-static'), { recursive: true });
+    await mkdir(join(optConsumer, 'node_modules', 'ffprobe-static'), { recursive: true });
+    await writeFile(
+      join(optConsumer, 'node_modules', 'ffmpeg-static', 'package.json'),
+      JSON.stringify({ name: 'ffmpeg-static', version: '1.0.0', main: 'index.js' }),
+    );
+    await writeFile(
+      join(optConsumer, 'node_modules', 'ffmpeg-static', 'index.js'),
+      `module.exports = ${JSON.stringify(realFfmpeg)};\n`,
+    );
+    await writeFile(
+      join(optConsumer, 'node_modules', 'ffprobe-static', 'package.json'),
+      JSON.stringify({ name: 'ffprobe-static', version: '1.0.0', main: 'index.js' }),
+    );
+    await writeFile(
+      join(optConsumer, 'node_modules', 'ffprobe-static', 'index.js'),
+      `module.exports = { path: ${JSON.stringify(realFfprobe)} };\n`,
+    );
+    const noFfmpegPathEnv: NodeJS.ProcessEnv = { ...cleanEnv, PATH: emptyBin };
+    if (process.platform === 'win32') noFfmpegPathEnv.Path = emptyBin;
+    const okPkg = runCli(['doctor'], noFfmpegPathEnv, optConsumer);
+    assert.equal(okPkg.status, 0, okPkg.stderr);
+    assert.match(okPkg.stdout, /OK  FFmpeg with libx264 \(package: ffmpeg-static\)/);
+    assert.match(okPkg.stdout, /OK  FFprobe \(package: ffprobe-static\)/);
   } finally {
     await rm(work, { recursive: true, force: true });
   }

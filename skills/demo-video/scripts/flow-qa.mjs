@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import { copyFile, cp, lstat, mkdtemp, open, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
@@ -133,38 +133,71 @@ async function readReplay(directory, caseId) {
 
 async function record(replay, output, binaries = {}) {
   const runtime = resolve(process.env.DEMO_VIDEO_RUNTIME || join(homedir(), '.cache', 'demo-video', 'runtime'));
+  const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));
   const fromRuntime = createRequire(join(runtime, 'package.json'));
   const fromScript = createRequire(import.meta.url);
-  let tsx, playwright;
-  try {
-    tsx = fromRuntime.resolve('tsx/cli');
-    playwright = fromRuntime.resolve('playwright/test');
-  } catch {
-    throw new Error('Prepare the Demo Video runtime (Playwright and tsx) or set DEMO_VIDEO_RUNTIME.');
+  const compiledName = replay.kind === 'journey' ? 'flow-qa-journey.js' : 'flow-qa-replay.js';
+  const entry = replay.kind === 'journey' ? 'flow-qa-journey.ts' : 'flow-qa-replay.ts';
+
+  const runtimeCompiled = join(runtime, 'dist', 'runtime', compiledName);
+  const packageCompiled = join(packageRoot, 'dist', 'runtime', compiledName);
+
+  let runnerArgs;
+  let playwright;
+  let useLegacyTsx = false;
+  let tsx;
+
+  if (existsSync(runtimeCompiled)) {
+    try {
+      playwright = fromRuntime.resolve('playwright/test');
+      runnerArgs = [runtimeCompiled];
+    } catch {
+      // Fall through to local/legacy checks.
+    }
   }
+  if (!runnerArgs && existsSync(packageCompiled)) {
+    try {
+      playwright = fromScript.resolve('playwright/test');
+      runnerArgs = [packageCompiled];
+    } catch {
+      // Fall through to legacy tsx runtime.
+    }
+  }
+  if (!runnerArgs) {
+    try {
+      tsx = fromRuntime.resolve('tsx/cli');
+      playwright = fromRuntime.resolve('playwright/test');
+      useLegacyTsx = true;
+    } catch {
+      throw new Error('Prepare the Demo Video runtime (Playwright and compiled dist/runtime or tsx) or set DEMO_VIDEO_RUNTIME.');
+    }
+  }
+
   const temporary = await mkdtemp(join(tmpdir(), 'demo-video-flow-qa-'));
   try {
-    const entry = replay.kind === 'journey' ? 'flow-qa-journey.ts' : 'flow-qa-replay.ts';
-    let source = fileURLToPath(new URL('./' + entry, import.meta.url));
-    let localPlaywright;
-    try { localPlaywright = fromScript.resolve('playwright/test'); }
-    catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
-    if (localPlaywright !== playwright) {
-      // A skill copied outside its npm tree can still use a configured runtime.
-      await Promise.all([entry, 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs', 'ffmpeg.mjs'].map((file) =>
-        copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
-      await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
-      await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');
-      source = join(temporary, entry);
+    if (useLegacyTsx) {
+      let source = fileURLToPath(new URL('./' + entry, import.meta.url));
+      let localPlaywright;
+      try { localPlaywright = fromScript.resolve('playwright/test'); }
+      catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; }
+      if (localPlaywright !== playwright) {
+        // A skill copied outside its npm tree can still use a configured runtime.
+        await Promise.all([entry, 'flow-qa-captions.ts', 'record.ts', 'human.ts', 'overlay.js', 'node-version.mjs', 'ffmpeg.mjs'].map((file) =>
+          copyFile(new URL('./' + file, import.meta.url), join(temporary, file))));
+        await cp(new URL('./hds/', import.meta.url), join(temporary, 'hds'), { recursive: true });
+        await symlink(join(runtime, 'node_modules'), join(temporary, 'node_modules'), 'junction');
+        source = join(temporary, entry);
+      }
+      runnerArgs = [tsx, source];
     }
     await writeFile(join(temporary, 'case.json'), JSON.stringify(replay), { mode: 0o600 });
     const childEnv = {
       ...process.env,
       PATH: join(runtime, 'bin') + delimiter + (process.env.PATH ?? ''),
-      DEMO_VIDEO_FFMPEG: resolveFfmpeg(binaries.ffmpeg),
-      DEMO_VIDEO_FFPROBE: resolveFfprobe(binaries.ffprobe),
+      DEMO_VIDEO_FFMPEG: resolveFfmpeg(binaries.ffmpeg, process.env, { cwd: process.cwd() }),
+      DEMO_VIDEO_FFPROBE: resolveFfprobe(binaries.ffprobe, process.env, { cwd: process.cwd() }),
     };
-    const run = spawnSync(process.execPath, [tsx, source], {
+    const run = spawnSync(process.execPath, runnerArgs, {
       cwd: temporary, encoding: 'utf8', timeout: 300000,
       env: childEnv,
     });
