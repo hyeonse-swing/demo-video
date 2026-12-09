@@ -54,10 +54,11 @@ try {
       'dist/cjs/package.json',
       'dist/runtime/flow-qa-replay.js',
       'dist/runtime/flow-qa-journey.js',
+      'llms.txt',
     ];
     const paths = packed.files.map(file => file.path);
     for (const path of requiredPaths) assert.ok(paths.includes(path), 'Missing ' + path);
-    assert.ok(paths.every(path => /^(?:LICENSE|README(?:\.ko)?\.md|package\.json|bin\/demo-video\.mjs|dist\/(?:esm|cjs|runtime)\/|scripts\/install\.mjs|skills\/(?:demo-video|demo-video-profile)\/(?:SKILL\.md|agents\/|references\/|scripts\/))/.test(path)));
+    assert.ok(paths.every(path => /^(?:LICENSE|README(?:\.ko)?\.md|llms\.txt|package\.json|bin\/demo-video\.mjs|dist\/(?:esm|cjs|runtime)\/|scripts\/install\.mjs|skills\/(?:demo-video|demo-video-profile)\/(?:SKILL\.md|agents\/|references\/|scripts\/))/.test(path)));
     assert.ok(paths.every(path => !/(?:^|\/)(?:node_modules|profiles|\.env[^/]*)(?:\/|$)/i.test(path)), 'Unexpected private files in tarball.');
     spec = join(temp, packed.filename);
   }

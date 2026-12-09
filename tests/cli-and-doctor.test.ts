@@ -225,9 +225,12 @@ test('FFmpeg/FFprobe optional package fallback and precedence when PATH has no b
     assert.deepEqual(fromStatic.ffprobe, { binary: staticFfprobe, source: 'package', detail: 'ffprobe-static' });
 
     // System PATH overrides optional packages
+    const normalizePath = (value: string) => (process.platform === 'win32' ? value.toLowerCase() : value);
     const fromPath = resolveFfmpegBinaries({ env: { PATH: pathBinDir }, cwd: consumer });
-    assert.deepEqual(fromPath.ffmpeg, { binary: pathFfmpeg, source: 'path' });
-    assert.deepEqual(fromPath.ffprobe, { binary: pathFfprobe, source: 'path' });
+    assert.equal(fromPath.ffmpeg.source, 'path');
+    assert.equal(normalizePath(fromPath.ffmpeg.binary), normalizePath(pathFfmpeg));
+    assert.equal(fromPath.ffprobe.source, 'path');
+    assert.equal(normalizePath(fromPath.ffprobe.binary), normalizePath(pathFfprobe));
 
     // FFMPEG_PATH overrides PATH
     const fromStdEnv = resolveFfmpegBinaries({

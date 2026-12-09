@@ -92,10 +92,8 @@ async function readReplay(directory, caseId) {
     throw error;
   }
   if (!dirInfo.isDirectory()) throw new Error('Run path is not a directory: ' + directory);
-  const [snapshot, reportText] = await Promise.all([
-    readLocalJsonFile(join(directory, 'suite.json'), 16 * 1024 * 1024),
-    readLocalJsonFile(join(directory, 'qa-report.json'), 80 * 1024 * 1024),
-  ]);
+  const snapshot = await readLocalJsonFile(join(directory, 'suite.json'), 16 * 1024 * 1024);
+  const reportText = await readLocalJsonFile(join(directory, 'qa-report.json'), 80 * 1024 * 1024);
   const report = JSON.parse(reportText);
   if (!['flow-qa/report-1', 'flow-qa/journey-report-1'].includes(report?.schemaVersion) || !runId.test(report.runId)) {
     throw new Error('Unsupported Flow QA run report format.');
