@@ -1,6 +1,6 @@
 {
   "name": "@ihyeon/demo-video",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Record captioned MP4 replays from saved web QA runs and install two Codex recording skills.",
   "license": "MIT",
   "author": "Hyeonse Im",
