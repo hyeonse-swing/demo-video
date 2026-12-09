@@ -1,6 +1,6 @@
 {
   "name": "@ihyeon/demo-video",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Record captioned MP4 replays from saved web QA runs and install two Codex recording skills.",
   "license": "MIT",
   "author": "Hyeonse Im",
@@ -23,11 +23,26 @@
     "codex"
   ],
   "type": "module",
+  "main": "./dist/cjs/cjs.js",
+  "types": "./dist/cjs/cjs.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/cjs.d.ts",
+        "default": "./dist/cjs/cjs.js"
+      }
+    }
+  },
   "bin": {
     "demo-video": "./bin/demo-video.mjs"
   },
   "files": [
     "bin/demo-video.mjs",
+    "dist",
     "scripts/install.mjs",
     "skills/demo-video",
     "skills/demo-video-profile",
@@ -42,12 +57,18 @@
     "node": "^22.13.0 || ^24.22.3 || >=26.13.1"
   },
   "scripts": {
-    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "build": "node scripts/build.mjs",
+    "prepack": "npm run build",
+    "test": "npm run build && node --import tsx --test --test-concurrency=1 tests/*.test.ts",
     "demo:sample": "tsx examples/record-sample.ts",
     "smoke:package": "node scripts/smoke-package.mjs"
   },
   "dependencies": {
-    "playwright": "1.65.2",
-    "tsx": "4.23.15"
+    "playwright": "^1.65.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "4.23.15",
+    "typescript": "^6.0.3"
   }
 }

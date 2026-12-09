@@ -43,10 +43,21 @@ try {
   let spec = process.env.DEMO_VIDEO_PACKAGE_SPEC;
   if (!spec) {
     const packed = JSON.parse((await npmRun(['pack', '--json', '--pack-destination', temp], project)).stdout)[0];
-    const skillPaths = ['skills/demo-video/SKILL.md', 'skills/demo-video-profile/SKILL.md'];
+    const requiredPaths = [
+      'skills/demo-video/SKILL.md',
+      'skills/demo-video-profile/SKILL.md',
+      'dist/esm/index.js',
+      'dist/esm/index.d.ts',
+      'dist/esm/cli.js',
+      'dist/cjs/cjs.js',
+      'dist/cjs/cjs.d.ts',
+      'dist/cjs/package.json',
+      'dist/runtime/flow-qa-replay.js',
+      'dist/runtime/flow-qa-journey.js',
+    ];
     const paths = packed.files.map(file => file.path);
-    for (const path of skillPaths) assert.ok(paths.includes(path), 'Missing ' + path);
-    assert.ok(paths.every(path => /^(?:LICENSE|README(?:\.ko)?\.md|package\.json|bin\/demo-video\.mjs|scripts\/install\.mjs|skills\/(?:demo-video|demo-video-profile)\/(?:SKILL\.md|agents\/|references\/|scripts\/))/.test(path)));
+    for (const path of requiredPaths) assert.ok(paths.includes(path), 'Missing ' + path);
+    assert.ok(paths.every(path => /^(?:LICENSE|README(?:\.ko)?\.md|package\.json|bin\/demo-video\.mjs|dist\/(?:esm|cjs|runtime)\/|scripts\/install\.mjs|skills\/(?:demo-video|demo-video-profile)\/(?:SKILL\.md|agents\/|references\/|scripts\/))/.test(path)));
     assert.ok(paths.every(path => !/(?:^|\/)(?:node_modules|profiles|\.env[^/]*)(?:\/|$)/i.test(path)), 'Unexpected private files in tarball.');
     spec = join(temp, packed.filename);
   }
@@ -57,9 +68,32 @@ try {
   assert.equal(installed.name, packageName);
   assert.equal(installed.version, source.version);
   assert.equal(installed.engines.node, source.engines.node);
-  assert.deepEqual(Object.keys(installed.dependencies).sort(), ['playwright', 'tsx']);
+  assert.deepEqual(Object.keys(installed.dependencies).sort(), ['playwright']);
+  assert.equal(installed.dependencies.playwright, source.dependencies.playwright);
   const lock = JSON.parse(await readFile(join(consumer, 'package-lock.json'), 'utf8'));
   assert.ok(Object.keys(lock.packages).every(path => !/(?:^|\/)flow-qa$/.test(path)), 'Flow QA must not be installed.');
+  assert.ok(Object.keys(lock.packages).every(path => !/(?:^|\/)tsx$/.test(path)), 'tsx must not be installed at runtime.');
+
+  // Verify programmatic ESM and CJS entrypoints from the fresh consumer.
+  const esmCheck = await run(process.execPath, [
+    '--input-type=module',
+    '-e',
+    "import { replayFlowQa, runDoctor, resolveFfmpegBinaries, installSkills } from '@ihyeon/demo-video'; " +
+    "const bins = resolveFfmpegBinaries(); " +
+    "console.log(JSON.stringify({ esm: [typeof replayFlowQa, typeof runDoctor, typeof installSkills], sources: [bins.ffmpeg.source, bins.ffprobe.source] }));",
+  ], { cwd: consumer, env });
+  const esmParsed = JSON.parse(esmCheck.stdout);
+  assert.deepEqual(esmParsed.esm, ['function', 'function', 'function']);
+
+  const cjsCheck = await run(process.execPath, [
+    '-e',
+    "const api = require('@ihyeon/demo-video'); " +
+    "const bins = api.resolveFfmpegBinaries(); " +
+    "console.log(JSON.stringify({ cjs: [typeof api.replayFlowQa, typeof api.runDoctor, typeof api.installSkills], sources: [bins.ffmpeg.source, bins.ffprobe.source] }));",
+  ], { cwd: consumer, env });
+  assert.equal(cjsCheck.stderr, '', 'CJS require should not emit warnings');
+  const cjsParsed = JSON.parse(cjsCheck.stdout);
+  assert.deepEqual(cjsParsed.cjs, ['function', 'function', 'function']);
 
   const version = await cli('--version');
   assert.equal(version.stdout.trim(), installed.version);
@@ -76,8 +110,8 @@ try {
   await cli('install-browser');
   const diagnostic = await cli('doctor');
   assert.match(diagnostic.stdout, /OK  Chromium/);
-  assert.match(diagnostic.stdout, /OK  FFmpeg with libx264/);
-  assert.match(diagnostic.stdout, /OK  FFprobe/);
+  assert.match(diagnostic.stdout, /OK  FFmpeg with libx264 \((?:flag|env: .+|PATH|package: .+)\)/);
+  assert.match(diagnostic.stdout, /OK  FFprobe \((?:flag|env: .+|PATH|package: .+)\)/);
 
   await new Promise((ready, reject) => {
     fixture.once('error', reject);
@@ -111,7 +145,7 @@ try {
   console.log(JSON.stringify({
     package: packageName, version: installed.version, platform: process.platform,
     node: process.version, source: process.env.DEMO_VIDEO_PACKAGE_SPEC ? 'npm registry' : 'packed tarball',
-    skills: ['demo-video', 'demo-video-profile'], flowQaInstalled: false, video: probe,
+    skills: ['demo-video', 'demo-video-profile'], flowQaInstalled: false, tsxInstalled: false, video: probe,
   }, null, 2));
 } finally {
   if (fixture.listening) await new Promise(ready => fixture.close(ready));

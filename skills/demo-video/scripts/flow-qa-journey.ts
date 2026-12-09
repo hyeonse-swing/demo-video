@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { renderCards, replayViewport, type ReplayCaption } from './flow-qa-captions';
+import { renderCards, replayViewport, type ReplayCaption } from './flow-qa-captions.js';
 import { resolveFfmpeg, resolveFfprobe } from './ffmpeg.mjs';
 
 type Step = { number: number; type: string; status: string; startMs?: number };

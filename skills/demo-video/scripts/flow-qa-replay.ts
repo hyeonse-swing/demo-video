@@ -1,8 +1,8 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import type { Page } from 'playwright';
 import { expect } from 'playwright/test';
-import { defaultOverlayPath, finish, recordingOffset, startRecording } from './record';
-import { assembleCaptionedReplay, replayViewport, type ReplayCaption } from './flow-qa-captions';
+import { defaultOverlayPath, finish, recordingOffset, startRecording } from './record.js';
+import { assembleCaptionedReplay, replayViewport, type ReplayCaption } from './flow-qa-captions.js';
 import { resolveFfmpeg } from './ffmpeg.mjs';
 
 type Query = {

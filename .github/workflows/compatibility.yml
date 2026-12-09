@@ -28,6 +28,8 @@ jobs:
         node: ['22.13.0', '22.23.5', '24.22.3', '26.13.1']
         include:
           - os: macos-15
+            node: '22.13.0'
+          - os: macos-15
             node: '24.22.3'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -78,6 +80,8 @@ jobs:
           fi
           ffmpeg -version
           ffprobe -version
+      - name: Build package
+        run: npm run build
       - name: Run install and recording regression tests
         run: npm test
       - name: Record the sample
@@ -127,6 +131,11 @@ jobs:
       - name: Check the release version
         id: release
         run: node scripts/npm-release.mjs gate
+      - name: Build distribution files before publish
+        if: steps.release.outputs.publish == 'true'
+        run: |
+          npm ci --ignore-scripts
+          npm run build
       - name: Publish to npm via Trusted Publishing
         if: steps.release.outputs.publish == 'true'
         run: |
