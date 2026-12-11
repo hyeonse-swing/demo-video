@@ -1,6 +1,6 @@
 {
   "name": "@ihyeon/demo-video",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Record captioned MP4 replays from saved web QA runs and install two Codex recording skills.",
   "license": "MIT",
   "author": "Hyeonse Im",
@@ -23,6 +23,7 @@
     "codex"
   ],
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/cjs/cjs.js",
   "types": "./dist/cjs/cjs.d.ts",
   "exports": {
