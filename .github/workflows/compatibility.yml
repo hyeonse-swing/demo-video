@@ -91,6 +91,48 @@ jobs:
       - name: Verify a fresh installation of the packed CLI
         if: ${{ !inputs.verify_registry }}
         run: npm run smoke:package -- artifacts/npm-replay.mp4
+      - name: Verify package exports, types, and pnpm strict install
+        if: ${{ !inputs.verify_registry && matrix.os == 'ubuntu-24.04' && matrix.node == '24.22.3' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS_DIR="$RUNNER_TEMP/demo-video-compat-tools"
+          PACK_DIR="$RUNNER_TEMP/demo-video-pack"
+          PNPM_CONSUMER="$RUNNER_TEMP/demo-video-pnpm-consumer"
+          PNPM_STORE="$RUNNER_TEMP/demo-video-pnpm-store"
+          rm -rf "$TOOLS_DIR" "$PACK_DIR" "$PNPM_CONSUMER" "$PNPM_STORE"
+          mkdir -p "$TOOLS_DIR" "$PACK_DIR" "$PNPM_CONSUMER"
+
+          npm pack --pack-destination "$PACK_DIR"
+          TARBALL="$(find "$PACK_DIR" -maxdepth 1 -name '*.tgz' | head -n 1)"
+          test -f "$TARBALL"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+
+          npm install --no-save --no-audit --no-fund --prefix "$TOOLS_DIR" publint @arethetypeswrong/cli pnpm@10
+          "$TOOLS_DIR/node_modules/.bin/publint" --strict "$TARBALL"
+          "$TOOLS_DIR/node_modules/.bin/attw" "$TARBALL"
+
+          cat > "$PNPM_CONSUMER/package.json" <<EOF
+          {
+            "name": "demo-video-pnpm-smoke",
+            "private": true,
+            "dependencies": {
+              "@ihyeon/demo-video": "file:$TARBALL"
+            }
+          }
+          EOF
+
+          "$TOOLS_DIR/node_modules/.bin/pnpm" --dir "$PNPM_CONSUMER" install --ignore-scripts --no-frozen-lockfile --store-dir "$PNPM_STORE"
+          (
+            cd "$PNPM_CONSUMER"
+            node --input-type=module -e "import * as api from '@ihyeon/demo-video'; for (const k of ['replayFlowQa', 'runDoctor', 'resolveFfmpegBinaries', 'installSkills', 'assertSupportedNode']) { if (typeof api[k] !== 'function') throw new Error('Missing ESM export: ' + k); }"
+            CJS_ERR="$(node -e "const api = require('@ihyeon/demo-video'); for (const k of ['replayFlowQa', 'runDoctor', 'resolveFfmpegBinaries', 'installSkills', 'assertSupportedNode']) { if (typeof api[k] !== 'function') throw new Error('Missing CJS export: ' + k); }" 2>&1)"
+            test -z "$CJS_ERR"
+            VERSION_OUT="$("$TOOLS_DIR/node_modules/.bin/pnpm" exec demo-video --version)"
+            test "$VERSION_OUT" = "$PKG_VERSION"
+            HELP_OUT="$("$TOOLS_DIR/node_modules/.bin/pnpm" exec demo-video --help)"
+            grep -q "Usage: demo-video" <<< "$HELP_OUT"
+          )
       - name: Select the published npm package
         if: inputs.verify_registry
         run: |
