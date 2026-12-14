@@ -12,7 +12,7 @@ import { resolveFfmpeg, resolveFfprobe } from './ffmpeg.mjs';
 import { readJourney } from './journey-contract.mjs';
 
 const usage = 'Usage: ' + (process.env.DEMO_VIDEO_REPLAY_COMMAND || 'node flow-qa.mjs')
-  + ' <run-directory> --case <id> --out <video.mp4> [--lang ko|en] [--dry-run] [--ffmpeg <path>] [--ffprobe <path>]';
+  + ' <run-directory> --case <id> --out <video.mp4|video.webm> [--lang ko|en] [--format mp4|webm] [--dry-run] [--ffmpeg <path>] [--ffprobe <path>]';
 const id = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 const runId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const locators = new Set(['role', 'text', 'label', 'testId']);
@@ -192,16 +192,19 @@ async function record(replay, output, binaries = {}) {
     const childEnv = {
       ...process.env,
       PATH: join(runtime, 'bin') + delimiter + (process.env.PATH ?? ''),
-      DEMO_VIDEO_FFMPEG: resolveFfmpeg(binaries.ffmpeg, process.env, { cwd: process.cwd() }),
-      DEMO_VIDEO_FFPROBE: resolveFfprobe(binaries.ffprobe, process.env, { cwd: process.cwd() }),
     };
+    if (replay.format !== 'webm') {
+      childEnv.DEMO_VIDEO_FFMPEG = resolveFfmpeg(binaries.ffmpeg, process.env, { cwd: process.cwd() });
+      childEnv.DEMO_VIDEO_FFPROBE = resolveFfprobe(binaries.ffprobe, process.env, { cwd: process.cwd() });
+    }
     const run = spawnSync(process.execPath, runnerArgs, {
       cwd: temporary, encoding: 'utf8', timeout: 300000,
       env: childEnv,
     });
     if (run.error) throw run.error;
     if (run.status !== 0 && run.status !== 2) throw new Error('Demo Video could not finish the recording. ' + run.stderr.trim());
-    await copyFile(join(temporary, 'captioned.mp4'), output, constants.COPYFILE_EXCL);
+    const outputArtifact = replay.format === 'webm' ? 'captioned.webm' : 'captioned.mp4';
+    await copyFile(join(temporary, outputArtifact), output, constants.COPYFILE_EXCL);
     return run.status === 0 ? 'passed' : 'failed';
   } finally {
     await rm(temporary, { recursive: true, force: true });
@@ -214,14 +217,18 @@ try {
     allowPositionals: true,
     options: {
       help: { type: 'boolean', short: 'h' }, case: { type: 'string' }, out: { type: 'string' },
-      lang: { type: 'string', default: 'en' }, 'dry-run': { type: 'boolean' },
+      lang: { type: 'string', default: 'en' }, format: { type: 'string', default: 'mp4' }, 'dry-run': { type: 'boolean' },
       ffmpeg: { type: 'string' }, ffprobe: { type: 'string' },
     },
   });
   if (values.help) {
     console.log(usage);
   } else {
-    if (positionals.length !== 1 || !values.case || !id.test(values.case) || extname(values.out ?? '') !== '.mp4') {
+    if (values.format !== 'mp4' && values.format !== 'webm') {
+      throw new Error('Choose mp4 or webm with --format.');
+    }
+    const expectedExt = values.format === 'webm' ? '.webm' : '.mp4';
+    if (positionals.length !== 1 || !values.case || !id.test(values.case) || extname(values.out ?? '') !== expectedExt) {
       throw new Error(usage);
     }
     if (values.lang !== 'ko' && values.lang !== 'en') throw new Error('Choose ko or en with --lang.');
@@ -236,12 +243,15 @@ try {
     if (!outputDir?.isDirectory()) throw new Error('Choose an existing output directory.');
     const replay = await readReplay(resolve(positionals[0]), values.case);
     const journey = replay.kind === 'journey';
+    if (journey && values.format === 'webm') {
+      throw new Error('Multi-clip journey stitching requires MP4 output with FFmpeg (--format mp4). WebM fallback (--format webm) is only supported for single-target web replays.');
+    }
     const targets = journey ? replay.phases.map(phase => phase.target).join(' → ') : replay.target;
     console.log('Flow QA ' + replay.originalRun + ' · ' + values.case + ' · ' + targets + ' · original ' + replay.originalStatus);
     if (!values['dry-run']) {
       if (journey && !replay.recorded) throw new Error('This journey report was saved without screen recording.');
       process.umask(0o077);
-      const outcome = await record({ ...replay, language: values.lang }, output, {
+      const outcome = await record({ ...replay, language: values.lang, format: values.format }, output, {
         ffmpeg: values.ffmpeg, ffprobe: values.ffprobe,
       });
       console.log((journey ? 'Recorded QA ' : 'Replay ') + outcome + ' · ' + output);

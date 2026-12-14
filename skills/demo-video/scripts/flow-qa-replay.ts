@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import type { Page } from 'playwright';
 import { expect } from 'playwright/test';
 import { defaultOverlayPath, finish, recordingOffset, startRecording } from './record.js';
@@ -17,8 +17,16 @@ type Step =
   | { type: 'assertVisible'; locator: Query; visible: boolean }
   | { type: 'assertText'; locator: Query; expected: string; match: 'equals' | 'contains' };
 type Language = 'ko' | 'en';
+type Format = 'mp4' | 'webm';
 type SavedStatus = 'passed' | 'failed' | 'flaky';
-type Replay = { caseId: string; target: string; steps: Step[]; language: Language; originalStatus: SavedStatus };
+type Replay = {
+  caseId: string;
+  target: string;
+  steps: Step[];
+  language: Language;
+  format?: Format;
+  originalStatus: SavedStatus;
+};
 
 const copy: Record<Language, {
   titles: Record<Step['type'], string>;
@@ -95,7 +103,39 @@ async function runStep(page: Page, step: Step) {
   }
 }
 
-async function replaySteps(page: Page, replay: Replay) {
+async function showLiveCaption(page: Page, title: string, subtitle: string, label: string) {
+  try {
+    await page.waitForFunction(() => (window as any).__demo?.mount(), undefined, { timeout: 3000 });
+    await page.evaluate(
+      ([t, s, e]) => (window as any).__demo?.caption(t, s, e),
+      [title, subtitle, label] as const,
+    );
+  } catch {
+    // Ignore overlay errors on navigation or closed/error documents.
+  }
+}
+
+async function highlightLiveTarget(page: Page, step: Step) {
+  if (step.type !== 'click' && step.type !== 'fill') return;
+  try {
+    const box = await find(page, step.locator).first().boundingBox({ timeout: 1000 });
+    if (!box) return;
+    await page.waitForFunction(() => (window as any).__demo?.mount(), undefined, { timeout: 1000 });
+    await page.evaluate((rect) => (window as any).__demo?.highlight(rect), box);
+  } catch {
+    // Let runStep handle locator waiting and failures.
+  }
+}
+
+async function clearLiveHighlight(page: Page) {
+  try {
+    await page.evaluate(() => (window as any).__demo?.highlight(null));
+  } catch {
+    // Ignore if page navigated or closed.
+  }
+}
+
+async function replaySteps(page: Page, replay: Replay, liveOverlay: boolean) {
   const labels = copy[replay.language];
   const steps: Step[] = replay.steps[0].type === 'open' ? replay.steps
     : [{ type: 'open', url: new URL('/', replay.target).href }, ...replay.steps];
@@ -103,27 +143,56 @@ async function replaySteps(page: Page, replay: Replay) {
   let failedStep: number | undefined;
   for (const [index, step] of steps.entries()) {
     const label = labels.stepLabel(index + 1);
-    captions.push({ at: recordingOffset(page), title: labels.titles[step.type], subtitle: replay.caseId, label });
+    const title = labels.titles[step.type];
+    captions.push({ at: recordingOffset(page), title, subtitle: replay.caseId, label });
     try {
-      await runStep(page, step);
+      if (liveOverlay) {
+        if (step.type === 'open') {
+          await runStep(page, step);
+          await showLiveCaption(page, title, replay.caseId, label);
+          await page.waitForTimeout(450);
+        } else if (step.type === 'click' || step.type === 'fill') {
+          await showLiveCaption(page, title, replay.caseId, label);
+          await highlightLiveTarget(page, step);
+          await page.waitForTimeout(350);
+          await runStep(page, step);
+          await clearLiveHighlight(page);
+        } else {
+          await showLiveCaption(page, title, replay.caseId, label);
+          await runStep(page, step);
+          await page.waitForTimeout(450);
+        }
+      } else {
+        await runStep(page, step);
+      }
     } catch {
+      if (liveOverlay) await clearLiveHighlight(page);
       failedStep = index + 1;
       break;
     }
   }
   const passed = failedStep === undefined;
   const detail = failedStep === undefined ? replay.caseId : replay.caseId + ' · ' + labels.stepLabel(failedStep);
+  const verdictTitle = passed ? labels.passed : labels.failed;
+  const verdictLabel = labels.original[replay.originalStatus];
   captions.push({
-    at: recordingOffset(page), title: passed ? labels.passed : labels.failed,
-    subtitle: detail, label: labels.original[replay.originalStatus],
+    at: recordingOffset(page), title: verdictTitle,
+    subtitle: detail, label: verdictLabel,
   });
-  // Capture the final painted frame after the verdict has been determined.
-  await page.waitForTimeout(150);
+  if (liveOverlay) {
+    await showLiveCaption(page, verdictTitle, detail, verdictLabel);
+    await page.waitForTimeout(1000);
+  } else {
+    // Capture the final painted frame after the verdict has been determined.
+    await page.waitForTimeout(150);
+  }
   return { passed, captions };
 }
 
 async function main() {
   const replay: Replay = JSON.parse(await readFile('case.json', 'utf8'));
+  const format: Format = replay.format === 'webm' ? 'webm' : 'mp4';
+  const liveOverlay = format === 'webm';
   await mkdir('video');
   const context = await startRecording({
     profileDir: 'profile', outDir: 'video', overlayPath: defaultOverlayPath,
@@ -132,9 +201,15 @@ async function main() {
   try {
     const page = context.pages()[0] ?? await context.newPage();
     page.setDefaultTimeout(15_000);
-    const { passed, captions } = await replaySteps(page, replay);
+    const { passed, captions } = await replaySteps(page, replay, liveOverlay);
     const sidecar = await finish(context, 'video');
-    await assembleCaptionedReplay(sidecar, 'captioned.mp4', captions, resolveFfmpeg());
+    if (format === 'webm') {
+      const [segment] = JSON.parse(await readFile(sidecar, 'utf8')) as { file?: string }[];
+      if (!segment?.file) throw new Error('The replay has no playable video.');
+      await copyFile(segment.file, 'captioned.webm');
+    } else {
+      await assembleCaptionedReplay(sidecar, 'captioned.mp4', captions, resolveFfmpeg());
+    }
     if (!passed) process.exitCode = 2;
   } finally {
     await context.close().catch(() => {});

@@ -9,6 +9,7 @@ import { readJourney, type JourneyReplay } from './journey-contract.js';
 import { assertSupportedNode } from './node-version.js';
 
 export type ReplayLanguage = 'en' | 'ko';
+export type ReplayFormat = 'mp4' | 'webm';
 export type ReplayOutcome = 'passed' | 'failed';
 
 export interface ReplayFlowQaOptions {
@@ -16,6 +17,7 @@ export interface ReplayFlowQaOptions {
   caseId: string;
   outPath: string;
   lang?: ReplayLanguage;
+  format?: ReplayFormat;
   dryRun?: boolean;
   ffmpeg?: string;
   ffprobe?: string;
@@ -25,6 +27,7 @@ export interface ReplayFlowQaOptions {
 
 export interface ReplayFlowQaResult {
   kind: 'web' | 'journey';
+  format: ReplayFormat;
   caseId: string;
   originalRun: string;
   originalStatus: string;
@@ -237,6 +240,7 @@ export async function replayFlowQa(
     caseId,
     outPath,
     lang = 'en',
+    format = 'mp4',
     dryRun = false,
     ffmpeg,
     ffprobe,
@@ -244,8 +248,12 @@ export async function replayFlowQa(
     cwd = process.cwd(),
   } = options;
 
-  if (!runDir || !caseId || !caseIdPattern.test(caseId) || extname(outPath ?? '') !== '.mp4') {
-    throw new Error('Expected runDir, a valid caseId, and an .mp4 outPath.');
+  if (format !== 'mp4' && format !== 'webm') {
+    throw new Error('Choose mp4 or webm with --format.');
+  }
+  const expectedExt = format === 'webm' ? '.webm' : '.mp4';
+  if (!runDir || !caseId || !caseIdPattern.test(caseId) || extname(outPath ?? '') !== expectedExt) {
+    throw new Error(`Expected runDir, a valid caseId, and a ${expectedExt} outPath.`);
   }
   if (lang !== 'ko' && lang !== 'en') {
     throw new Error('Choose ko or en with --lang.');
@@ -269,6 +277,9 @@ export async function replayFlowQa(
   }
 
   const replay = await readFlowQaReplay(resolve(cwd, runDir), caseId);
+  if (replay.kind === 'journey' && format === 'webm') {
+    throw new Error('Multi-clip journey stitching requires MP4 output with FFmpeg (--format mp4). WebM fallback (--format webm) is only supported for single-target web replays.');
+  }
   const targets = replay.kind === 'journey'
     ? replay.phases.map(phase => phase.target)
     : [replay.target];
@@ -276,6 +287,7 @@ export async function replayFlowQa(
   if (dryRun) {
     return {
       kind: replay.kind,
+      format,
       caseId,
       originalRun: replay.originalRun,
       originalStatus: replay.originalStatus,
@@ -298,15 +310,15 @@ export async function replayFlowQa(
 
   const temporary = await mkdtemp(join(tmpdir(), 'demo-video-flow-qa-'));
   try {
-    await writeFile(join(temporary, 'case.json'), JSON.stringify({ ...replay, language: lang }), { mode: 0o600 });
-    const resolvedFfmpeg = resolveFfmpeg(ffmpeg, env, { cwd }, packageRoot);
-    const resolvedFfprobe = resolveFfprobe(ffprobe, env, { cwd }, packageRoot);
+    await writeFile(join(temporary, 'case.json'), JSON.stringify({ ...replay, language: lang, format }), { mode: 0o600 });
     const childEnv: NodeJS.ProcessEnv = {
       ...env,
       PATH: join(packageRoot, 'bin') + delimiter + (env.PATH ?? ''),
-      DEMO_VIDEO_FFMPEG: resolvedFfmpeg,
-      DEMO_VIDEO_FFPROBE: resolvedFfprobe,
     };
+    if (format === 'mp4') {
+      childEnv.DEMO_VIDEO_FFMPEG = resolveFfmpeg(ffmpeg, env, { cwd }, packageRoot);
+      childEnv.DEMO_VIDEO_FFPROBE = resolveFfprobe(ffprobe, env, { cwd }, packageRoot);
+    }
     const run = await runChild(process.execPath, [entryPath], {
       cwd: temporary,
       timeout: 300_000,
@@ -316,10 +328,12 @@ export async function replayFlowQa(
       const detail = run.stderr.trim() || (run.signal ? 'terminated by signal ' + run.signal : 'exit code ' + run.status);
       throw new Error('Demo Video could not finish the recording. ' + detail);
     }
-    await copyFile(join(temporary, 'captioned.mp4'), output, constants.COPYFILE_EXCL);
+    const outputArtifact = format === 'webm' ? 'captioned.webm' : 'captioned.mp4';
+    await copyFile(join(temporary, outputArtifact), output, constants.COPYFILE_EXCL);
     const outcome: ReplayOutcome = run.status === 0 ? 'passed' : 'failed';
     return {
       kind: replay.kind,
+      format,
       caseId,
       originalRun: replay.originalRun,
       originalStatus: replay.originalStatus,

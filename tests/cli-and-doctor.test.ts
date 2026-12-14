@@ -53,12 +53,16 @@ test('CLI parity: --version, -v, --help, -h, and subcommand help exit 0 with exp
     assert.match(result.stdout, /Usage: demo-video/);
     assert.match(result.stdout, /--version/);
     assert.match(result.stdout, /--ffmpeg/);
+    assert.match(result.stdout, /--format mp4\|webm/);
   }
   for (const command of ['replay', 'doctor', 'install-skills', 'install-browser']) {
     for (const flag of ['--help', '-h']) {
       const result = runCli([command, flag]);
       assert.equal(result.status, 0, `${command} ${flag}: ${result.stderr}`);
       assert.match(result.stdout, /Usage:/);
+      if (command === 'replay') {
+        assert.match(result.stdout, /--format mp4\|webm/);
+      }
     }
   }
   const unknown = runCli(['nonexistent-command']);
@@ -89,6 +93,18 @@ test('CLI replay reports clear non-zero errors for missing input directory and m
     const missingOutDir = runCli(['replay', emptyDir, '--case', 'TC-01', '--out', join(work, 'no-dir', 'out.mp4')]);
     assert.equal(missingOutDir.status, 1);
     assert.match(missingOutDir.stderr, /Choose an existing output directory/);
+
+    const badFormat = runCli(['replay', emptyDir, '--case', 'TC-01', '--out', join(work, 'out.avi'), '--format', 'avi']);
+    assert.equal(badFormat.status, 1);
+    assert.match(badFormat.stderr, /Choose mp4 or webm with --format\./);
+
+    const mismatchWebm = runCli(['replay', emptyDir, '--case', 'TC-01', '--out', outFile, '--format', 'webm']);
+    assert.equal(mismatchWebm.status, 1);
+    assert.match(mismatchWebm.stderr, /Usage: demo-video replay/);
+
+    const mismatchMp4 = runCli(['replay', emptyDir, '--case', 'TC-01', '--out', join(work, 'out.webm')]);
+    assert.equal(mismatchMp4.status, 1);
+    assert.match(mismatchMp4.stderr, /Usage: demo-video replay/);
   } finally {
     await rm(work, { recursive: true, force: true });
   }

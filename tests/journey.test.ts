@@ -50,6 +50,14 @@ test('a saved journey video preserves the failure and consumes only its two JSON
     assert.deepEqual(metadata.streams, [{ codec_name: 'h264', width: 1280, height: 720 }]);
 
     await rm(output);
+    const webmRejected = spawnSync(
+      process.execPath,
+      [cli, 'replay', temp, '--case', 'TC-42', '--out', join(temp, 'result.webm'), '--format', 'webm'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(webmRejected.status, 1);
+    assert.match(webmRejected.stderr, /Multi-clip journey stitching requires MP4.*FFmpeg/i);
+
     captured.sha256 = 'a'.repeat(64);
     await writeFile(join(temp, 'qa-report.json'), JSON.stringify(report));
     const invalid = spawnSync(process.execPath, [...args, '--dry-run'], { encoding: 'utf8' });
