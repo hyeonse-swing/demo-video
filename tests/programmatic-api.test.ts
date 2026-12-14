@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { startSampleSite } from '../examples/fixture';
 import * as esmApi from '../dist/esm/index.js';
 
+const execFileAsync = promisify(execFile);
+
 const cjsEntry = fileURLToPath(new URL('../dist/cjs/cjs.js', import.meta.url));
+const cliEntry = fileURLToPath(new URL('../bin/demo-video.mjs', import.meta.url));
+const overlayFile = fileURLToPath(new URL('../skills/demo-video/scripts/overlay.js', import.meta.url));
 
 test('programmatic ESM and CJS APIs expose matching exports and CJS loads without warnings', () => {
   const cjsProbe = spawnSync(
@@ -104,12 +109,14 @@ test('programmatic replayFlowQa supports dryRun and produces a valid H.264 MP4 w
     const dry = await esmApi.replayFlowQa({ runDir, caseId: 'TC-API-1', outPath, dryRun: true });
     assert.equal(dry.dryRun, true);
     assert.equal(dry.kind, 'web');
+    assert.equal(dry.format, 'mp4');
     assert.equal(dry.exitCode, 0);
     assert.equal(dry.outcome, undefined);
 
     const recorded = await esmApi.replayFlowQa({ runDir, caseId: 'TC-API-1', outPath, lang: 'en' });
     assert.equal(recorded.dryRun, false);
     assert.equal(recorded.kind, 'web');
+    assert.equal(recorded.format, 'mp4');
     assert.equal(recorded.outcome, 'passed');
     assert.equal(recorded.exitCode, 0);
     const probe = JSON.parse(execFileSync(esmApi.resolveFfprobe(), [
@@ -119,6 +126,105 @@ test('programmatic replayFlowQa supports dryRun and produces a valid H.264 MP4 w
     ], { encoding: 'utf8' }));
     assert.deepEqual(probe.streams, [{ codec_name: 'h264', width: 1280, height: 720, r_frame_rate: '30/1' }]);
     assert.ok(Number(probe.format.duration) > 1);
+  } finally {
+    await site.close();
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('Korean/CJK caption fallback stack and --format webm replay succeed without FFmpeg or FFprobe', { timeout: 60_000 }, async () => {
+  const overlayCss = await readFile(overlayFile, 'utf8');
+  const captionFontMatch = overlayCss.match(/#__demo-caption\s*\{[\s\S]*?font-family:\s*([^;]+);/);
+  assert.ok(captionFontMatch, 'Expected font-family declaration on #__demo-caption');
+  const captionFont = captionFontMatch[1];
+  for (const fallback of ["'Noto Sans CJK KR'", "'Apple SD Gothic Neo'", "'Malgun Gothic'", 'sans-serif']) {
+    assert.ok(captionFont.includes(fallback), `Expected ${fallback} in caption font-family: ${captionFont}`);
+  }
+  assert.ok(
+    captionFont.indexOf("'Noto Sans CJK KR'") < captionFont.lastIndexOf('sans-serif'),
+    'CJK fallback fonts must appear before generic sans-serif',
+  );
+
+  const work = await mkdtemp(join(tmpdir(), 'demo-video-webm-ko-'));
+  const site = await startSampleSite({ strict: true });
+  try {
+    const emptyBin = join(work, 'empty-bin');
+    const runDir = join(work, 'run');
+    const apiOut = join(work, 'ko-replay-api.webm');
+    const cliOut = join(work, 'ko-replay-cli.webm');
+    await mkdir(emptyBin);
+    await mkdir(runDir);
+
+    const snapshot = JSON.stringify({
+      schemaVersion: 'flow-qa/suite-1',
+      id: 'orders-ko-webm',
+      cases: [{
+        id: 'TC-KO-WEBM',
+        steps: [
+          { type: 'open', path: '/' },
+          { type: 'click', locator: { by: 'role', value: 'button', name: 'Open details' } },
+          { type: 'assertText', locator: { by: 'role', value: 'heading', name: 'Orders' }, expected: 'Orders' },
+        ],
+      }],
+    });
+    await writeFile(join(runDir, 'suite.json'), snapshot);
+    await writeFile(join(runDir, 'qa-report.json'), JSON.stringify({
+      schemaVersion: 'flow-qa/report-1',
+      runId: randomUUID(),
+      suiteId: 'orders-ko-webm',
+      suiteHash: createHash('sha256').update(snapshot).digest('hex'),
+      target: { url: site.url },
+      cases: [{ id: 'TC-KO-WEBM', status: 'passed', attempts: [{ status: 'passed' }] }],
+    }));
+
+    const noFfmpegEnv: NodeJS.ProcessEnv = { ...process.env, PATH: emptyBin };
+    if (process.platform === 'win32') noFfmpegEnv.Path = emptyBin;
+    delete noFfmpegEnv.DEMO_VIDEO_FFMPEG;
+    delete noFfmpegEnv.DEMO_VIDEO_FFPROBE;
+    delete noFfmpegEnv.FFMPEG_PATH;
+    delete noFfmpegEnv.FFPROBE_PATH;
+
+    await assert.rejects(
+      () => esmApi.replayFlowQa({
+        runDir,
+        caseId: 'TC-KO-WEBM',
+        outPath: join(work, 'bad.avi'),
+        format: 'avi' as unknown as esmApi.ReplayFormat,
+        env: noFfmpegEnv,
+        cwd: work,
+      }),
+      /Choose mp4 or webm/,
+    );
+
+    const recorded = await esmApi.replayFlowQa({
+      runDir,
+      caseId: 'TC-KO-WEBM',
+      outPath: apiOut,
+      lang: 'ko',
+      format: 'webm',
+      env: noFfmpegEnv,
+      cwd: work,
+    });
+    assert.equal(recorded.dryRun, false);
+    assert.equal(recorded.kind, 'web');
+    assert.equal(recorded.format, 'webm');
+    assert.equal(recorded.outcome, 'passed');
+    assert.equal(recorded.exitCode, 0);
+
+    const ebmlMagic = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
+    const apiBytes = await readFile(apiOut);
+    assert.ok((await stat(apiOut)).size > 1000, 'Expected non-empty WebM recording');
+    assert.deepEqual(apiBytes.subarray(0, 4), ebmlMagic, 'Expected EBML/WebM magic bytes 1a 45 df a3');
+
+    const cliRun = await execFileAsync(
+      process.execPath,
+      [cliEntry, 'replay', runDir, '--case', 'TC-KO-WEBM', '--out', cliOut, '--lang', 'ko', '--format', 'webm'],
+      { encoding: 'utf8', env: noFfmpegEnv, cwd: work, timeout: 60_000 },
+    );
+    assert.match(cliRun.stdout, /Replay passed/);
+    const cliBytes = await readFile(cliOut);
+    assert.ok(cliBytes.length > 1000, 'Expected non-empty WebM recording from CLI');
+    assert.deepEqual(cliBytes.subarray(0, 4), ebmlMagic, 'Expected EBML/WebM magic bytes 1a 45 df a3 from CLI');
   } finally {
     await site.close();
     await rm(work, { recursive: true, force: true });

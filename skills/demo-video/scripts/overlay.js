@@ -8,7 +8,7 @@
 
   const css = `
     #__demo-root, #__demo-root * { box-sizing: border-box; }
-    #__demo-root { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; font-family: var(--demo-font, system-ui), system-ui, sans-serif; }
+    #__demo-root { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; font-family: var(--demo-font, system-ui), 'Noto Sans KR', 'Noto Sans CJK KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; }
     #__demo-caption-host { position: absolute; inset: 0; pointer-events: none; }
     #__demo-cursor { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -3px 0 0 -3px; transition: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
     #__demo-cursor::before { content: ''; position: absolute; left: -19px; top: -19px; width: 44px; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--demo-primary, #2563eb) 35%, transparent); }
@@ -33,7 +33,7 @@
       overflow-wrap: anywhere;
       background: var(--demo-fg, var(--surface-raised));
       color: var(--demo-bg, var(--ink));
-      font-family: var(--demo-font, var(--font-sans));
+      font-family: var(--demo-font, 'DM Sans'), 'Noto Sans KR', 'Noto Sans CJK KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
       border-inline-start: var(--space-1) solid var(--demo-primary, var(--accent-text));
       box-shadow: var(--shadow-popover);
       opacity: 0;

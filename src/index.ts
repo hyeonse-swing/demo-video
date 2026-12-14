@@ -45,6 +45,7 @@ import {
   type FlowQaReplayPlan,
   type ReplayFlowQaOptions,
   type ReplayFlowQaResult,
+  type ReplayFormat,
   type ReplayLanguage,
   type ReplayOutcome,
 } from './core/replay.js';
@@ -132,6 +133,7 @@ export type {
   Platform,
   ReplayFlowQaOptions,
   ReplayFlowQaResult,
+  ReplayFormat,
   ReplayLanguage,
   ReplayOutcome,
   ResolveBinaryContext,

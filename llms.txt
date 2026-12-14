@@ -8,7 +8,7 @@
 - `demo-video install-browser [--with-deps] [--full]`
 - `demo-video doctor [--ffmpeg <path>] [--ffprobe <path>]`
 - `demo-video install-skills [--update] [skills-dir]`
-- `demo-video replay <saved-run-dir> --case <CASE_ID> --out <output.mp4> [--lang en|ko] [--dry-run]`
+- `demo-video replay <saved-run-dir> --case <CASE_ID> --out <output.mp4|output.webm> [--lang en|ko] [--format mp4|webm] [--dry-run]`
 
 ## Exit codes (`replay`)
 
