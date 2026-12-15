@@ -153,6 +153,9 @@ jobs:
     needs: clean-install
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      candidate: ${{ steps.release.outputs.candidate }}
     concurrency:
       group: npm-publish-demo-video
       queue: max
@@ -188,3 +191,29 @@ jobs:
         env:
           REQUIRE_LATEST: ${{ steps.release.outputs.publish }}
         run: node scripts/npm-release.mjs verify
+
+  github_release:
+    if: github.ref == 'refs/heads/main' && !inputs.verify_registry && (github.event_name == 'push' || inputs.publish) && needs.publish.outputs.candidate == 'true'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: github-release-demo-video
+      queue: max
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Create matching GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEMO_VIDEO_RELEASE_VERSION: ${{ needs.publish.outputs.version }}
+          DEMO_VIDEO_RELEASE_CANDIDATE: ${{ needs.publish.outputs.candidate }}
+        run: node scripts/github-release.mjs
