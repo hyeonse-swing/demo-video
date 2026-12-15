@@ -103,7 +103,7 @@ async function main(mode) {
     }
     const previous = JSON.parse(execFileSync('git', ['show', `${before}:package.json`], { encoding: 'utf8' }));
     if (!versionChanged(version, previous.version)) {
-      await appendFile(process.env.GITHUB_OUTPUT, 'candidate=false\npublish=false\n');
+      await appendFile(process.env.GITHUB_OUTPUT, `version=${version}\ncandidate=false\npublish=false\n`);
       console.log(`${name}@${version}: version unchanged`);
       return;
     }
@@ -112,8 +112,14 @@ async function main(mode) {
   const [published, latest] = await Promise.all([metadata(version), metadata('latest')]);
   if (!latest) throw new Error(`npm latest for ${name} is unavailable`);
   const publish = shouldPublish(version, published, latest.version);
-  const candidate = publish || process.env.GITHUB_EVENT_NAME === 'push';
-  await appendFile(process.env.GITHUB_OUTPUT, `candidate=${candidate}\npublish=${publish}\n`);
+  const publishedForSha = Boolean(
+    published &&
+    process.env.GITHUB_SHA &&
+    typeof published.gitHead === 'string' &&
+    published.gitHead.toLowerCase() === process.env.GITHUB_SHA.toLowerCase()
+  );
+  const candidate = publish || process.env.GITHUB_EVENT_NAME === 'push' || publishedForSha;
+  await appendFile(process.env.GITHUB_OUTPUT, `version=${version}\ncandidate=${candidate}\npublish=${publish}\n`);
   console.log(`${name}@${version}: ${publish ? 'ready to publish' : 'already published'}`);
 }
 
