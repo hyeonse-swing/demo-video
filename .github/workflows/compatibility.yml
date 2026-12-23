@@ -31,6 +31,8 @@ jobs:
             node: '22.13.0'
           - os: macos-15
             node: '24.22.3'
+          - os: macos-15
+            node: '26.13.1'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
