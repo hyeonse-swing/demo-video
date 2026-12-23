@@ -51,23 +51,24 @@ test('a saved Flow QA web case becomes an MP4 from two files in a Korean path', 
   }
 });
 
-test('caption duration does not change assertion timing on either side of the replay deadline', { timeout: 45_000 }, async () => {
+test('replay observes rendered text and preserves the assertion deadline', { timeout: 45_000 }, async () => {
   const work = await mkdtemp(join(tmpdir(), 'demo-video-timing-test-'));
   const site = createServer((request, response) => {
     const delay = request.url === '/early' ? 1500 : 3450;
     const label = request.url === '/early' ? '\uE001 Start \uE002 (QA) \u{F0000}' : 'Start';
     const mistake = request.url === '/early' ? '<button>Start (QAA)</button>' : '';
     response.setHeader('content-type', 'text/html; charset=utf-8');
-    response.end(`<button onclick="setTimeout(() => document.querySelector('output').textContent = 'Done', ${delay})">${label}</button>${mistake}<output>Waiting</output>`);
+    response.end(`<button onclick="setTimeout(() => document.querySelector('output span').textContent = 'Done', ${delay})">${label}</button>${mistake}<output><span>Waiting</span><span hidden>Internal detail</span></output>`);
   });
   await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve));
   try {
     const target = { url: 'http://127.0.0.1:' + (site.address() as AddressInfo).port };
-    const fixtures = [{ path: '/early', status: 'passed' }, { path: '/late', status: 'failed' }];
+    const fixtures = [{ path: '/early', status: 'passed' }, { path: '/late', status: 'failed' }, { path: '/hidden', status: 'failed' }];
     const cases = fixtures.map(({ path }) => ({ id: path.slice(1), steps: [
       { type: 'open', path },
       { type: 'click', locator: { by: 'role', value: 'button', name: path === '/early' ? 'Start (QA)' : 'Start' } },
-      { type: 'assertText', locator: { by: 'role', value: 'status' }, expected: 'Done' },
+      { type: 'assertText', locator: { by: 'role', value: 'status' },
+        ...(path === '/hidden' ? { expected: 'Internal detail', match: 'contains' } : { expected: 'Done' }) },
     ] }));
     const snapshot = JSON.stringify({ schemaVersion: 'flow-qa/suite-1', id: 'timing', cases });
     await writeFile(join(work, 'suite.json'), snapshot);

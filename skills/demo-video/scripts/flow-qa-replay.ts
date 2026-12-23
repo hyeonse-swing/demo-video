@@ -97,8 +97,10 @@ async function runStep(page: Page, step: Step) {
     }
     case 'assertText': {
       const result = expect(find(page, step.locator));
-      if (step.match === 'contains') await result.toContainText(step.expected, assertion);
-      else await result.toHaveText(step.expected, assertion);
+      // Flow QA reads rendered text, so hidden descendants cannot satisfy an assertion.
+      const options = { ...assertion, useInnerText: true };
+      if (step.match === 'contains') await result.toContainText(step.expected, options);
+      else await result.toHaveText(step.expected, options);
     }
   }
 }
