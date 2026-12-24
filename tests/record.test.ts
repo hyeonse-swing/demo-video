@@ -10,13 +10,13 @@ import { caption, finish, highlight, startRecording } from '../skills/demo-video
 
 const overlayPath = fileURLToPath(new URL('../skills/demo-video/scripts/overlay.js', import.meta.url));
 
-async function withRecording(strict: boolean, verify: (page: Page, context: BrowserContext, work: string) => Promise<void>) {
+async function withRecording(strict: boolean, verify: (page: Page, context: BrowserContext, work: string) => Promise<void>, maskSelectors: string[] = []) {
   const work = await mkdtemp(join(tmpdir(), 'demo-video-test-'));
   try {
     const site = await startSampleSite({ strict });
     try {
       const context = await startRecording({
-        profileDir: join(work, 'browser'), outDir: work, overlayPath, viewport: { width: 390, height: 844 },
+        profileDir: join(work, 'browser'), outDir: work, overlayPath, viewport: { width: 390, height: 844 }, maskSelectors,
       });
       try {
         const page = context.pages()[0] ?? await context.newPage();
@@ -84,4 +84,31 @@ test('strict CSP keeps the recorder fixed while the page blocks inline styles', 
     assert.equal(state.ringTop, state.buttonTop - 6);
     assert.equal(state.inline, '');
   });
+});
+
+
+test('recording masks inputs and marked page content before use under strict CSP', async () => {
+  await withRecording(true, async page => {
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'Private test data');
+      const label = document.createElement('p');
+      label.dataset.qaPrivate = '';
+      label.textContent = 'Private fixture label';
+      const address = document.createElement('p');
+      address.className = 'customer-address';
+      address.textContent = 'Synthetic address';
+      const visible = document.createElement('p');
+      visible.id = 'visible';
+      visible.textContent = 'Product title';
+      document.body.append(input, label, address, visible);
+    });
+    const input = page.getByLabel('Private test data');
+    await input.fill('synthetic-person@example.test');
+    assert.equal(await input.inputValue(), 'synthetic-person@example.test');
+    for (const selector of ['input[aria-label="Private test data"]', '[data-qa-private]', '.customer-address']) {
+      assert.equal(await page.locator(selector).evaluate(node => getComputedStyle(node).opacity), '0');
+    }
+    assert.equal(await page.locator('#visible').evaluate(node => getComputedStyle(node).opacity), '1');
+  }, ['.customer-address']);
 });

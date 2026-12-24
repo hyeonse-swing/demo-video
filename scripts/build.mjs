@@ -28,4 +28,5 @@ for (const file of ['ffmpeg.mjs', 'node-version.mjs']) {
   );
 }
 
+await writeFile(join(root, 'dist', 'runtime', 'recording-privacy'), '1\n');
 await writeFile(join(root, 'dist', 'cjs', 'package.json'), '{\n  "type": "commonjs"\n}\n');

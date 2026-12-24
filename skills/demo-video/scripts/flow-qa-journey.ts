@@ -65,7 +65,7 @@ async function main() {
   const language = recording.language === 'ko' ? 1 : 0;
   const copy = (en: string, ko: string) => language ? ko : en;
   const status = (key: string) => statuses[key]?.[language] ?? key;
-  await mkdir('video');
+  await mkdir('video', { mode: 0o700 });
   const parts: Part[] = [];
   for (const [phaseIndex, phase] of recording.phases.entries()) {
     const title = phase.title;

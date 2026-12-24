@@ -11,7 +11,7 @@ const pkg = require(join(packageRoot, 'package.json')) as { version: string };
 const help = `Usage: demo-video <command> [options]
 
 Commands:
-  replay <run-directory> --case <id> --out <video.mp4|video.webm> [--lang en|ko] [--format mp4|webm] [--dry-run] [--ffmpeg <path>] [--ffprobe <path>]
+  replay <run-directory> --case <id> --out <video.mp4|video.webm> [--lang en|ko] [--format mp4|webm] [--dry-run] [--allow-remote] [--mask-selector CSS] [--ffmpeg <path>] [--ffprobe <path>]
   doctor [--ffmpeg <path>] [--ffprobe <path>]
   install-skills [--update] [skills-directory]
   install-browser [--full] [--with-deps]
@@ -20,7 +20,7 @@ Options:
   -v, --version   Print the installed version
   -h, --help      Show help
 `;
-const replayHelp = 'Usage: demo-video replay <run-directory> --case <id> --out <video.mp4|video.webm> [--lang ko|en] [--format mp4|webm] [--dry-run] [--ffmpeg <path>] [--ffprobe <path>]';
+const replayHelp = 'Usage: demo-video replay <run-directory> --case <id> --out <video.mp4|video.webm> [--lang ko|en] [--format mp4|webm] [--dry-run] [--allow-remote] [--mask-selector CSS] [--ffmpeg <path>] [--ffprobe <path>]';
 const doctorHelp = 'Usage: demo-video doctor [--ffmpeg <path>] [--ffprobe <path>]';
 const installHelp = 'Usage: demo-video install-skills [--update] [skills-directory]';
 const browserHelp = 'Usage: demo-video install-browser [--full] [--with-deps]';
@@ -52,6 +52,8 @@ export async function runCli(argv: string[]): Promise<number> {
           lang: { type: 'string', default: 'en' },
           format: { type: 'string', default: 'mp4' },
           'dry-run': { type: 'boolean' },
+          'allow-remote': { type: 'boolean' },
+          'mask-selector': { type: 'string', multiple: true },
           ffmpeg: { type: 'string' },
           ffprobe: { type: 'string' },
         },
@@ -77,9 +79,6 @@ export async function runCli(argv: string[]): Promise<number> {
     if (lang !== 'ko' && lang !== 'en') {
       throw new Error('Choose ko or en with --lang.');
     }
-    if (!parsed.values['dry-run']) {
-      process.umask(0o077);
-    }
     const { replayFlowQa } = await import('./core/replay.js');
     const result = await replayFlowQa(packageRoot, {
       runDir: parsed.positionals[0],
@@ -88,6 +87,8 @@ export async function runCli(argv: string[]): Promise<number> {
       lang,
       format,
       dryRun: Boolean(parsed.values['dry-run']),
+      allowRemote: parsed.values['allow-remote'],
+      maskSelectors: parsed.values['mask-selector'],
       ffmpeg: parsed.values.ffmpeg,
       ffprobe: parsed.values.ffprobe,
     });

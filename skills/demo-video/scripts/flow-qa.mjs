@@ -1,28 +1,32 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { constants, existsSync } from 'node:fs';
+import { constants, createReadStream, existsSync } from 'node:fs';
 import { copyFile, cp, lstat, mkdtemp, open, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { pipeline } from 'node:stream/promises';
 import { assertSupportedNode } from './node-version.mjs';
 import { resolveFfmpeg, resolveFfprobe } from './ffmpeg.mjs';
 import { readJourney } from './journey-contract.mjs';
 
 const usage = 'Usage: ' + (process.env.DEMO_VIDEO_REPLAY_COMMAND || 'node flow-qa.mjs')
-  + ' <run-directory> --case <id> --out <video.mp4|video.webm> [--lang ko|en] [--format mp4|webm] [--dry-run] [--ffmpeg <path>] [--ffprobe <path>]';
+  + ' <run-directory> --case <id> --out <video.mp4|video.webm> [--lang ko|en] [--format mp4|webm] [--dry-run] [--allow-remote] [--mask-selector CSS] [--ffmpeg <path>] [--ffprobe <path>]';
 const id = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 const runId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const locators = new Set(['role', 'text', 'label', 'testId']);
 const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
 
+function isLoopback(url) {
+  return url.hostname === 'localhost' || url.hostname.endsWith('.localhost') ||
+    url.hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
+}
+
 function readTarget(raw) {
   const url = new URL(raw);
-  const loopback = url.hostname === 'localhost' || url.hostname.endsWith('.localhost') ||
-    url.hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
-  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && isLoopback(url))) ||
     url.username || url.password || url.search || url.hash) {
     throw new Error('Expected the original HTTPS or loopback HTTP target URL, without credentials, query, or hash.');
   }
@@ -31,7 +35,7 @@ function readTarget(raw) {
 
 function readStep(step, target, index) {
   const { type, path, locator, value, visible, expected, match } = step ?? {};
-  const invalid = () => new Error('Invalid data for saved step ' + (index + 1) + ' (' + type + ').');
+  const invalid = () => new Error('Invalid data for saved step ' + (index + 1) + '.');
   switch (type) {
     case 'open': {
       if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('\\')) throw invalid();
@@ -83,6 +87,11 @@ async function readLocalJsonFile(file, maxBytes) {
   } finally { await handle.close(); }
 }
 
+function parseSavedJson(input) {
+  try { return JSON.parse(input.toString('utf8')); }
+  catch { throw new Error('Invalid saved Flow QA JSON.'); }
+}
+
 async function readReplay(directory, caseId) {
   let dirInfo;
   try {
@@ -94,13 +103,13 @@ async function readReplay(directory, caseId) {
   if (!dirInfo.isDirectory()) throw new Error('Run path is not a directory: ' + directory);
   const snapshot = await readLocalJsonFile(join(directory, 'suite.json'), 16 * 1024 * 1024);
   const reportText = await readLocalJsonFile(join(directory, 'qa-report.json'), 80 * 1024 * 1024);
-  const report = JSON.parse(reportText);
+  const report = parseSavedJson(reportText);
   if (!['flow-qa/report-1', 'flow-qa/journey-report-1'].includes(report?.schemaVersion) || !runId.test(report.runId)) {
     throw new Error('Unsupported Flow QA run report format.');
   }
   const hash = createHash('sha256').update(snapshot).digest('hex');
   if (hash !== report.suiteHash) throw new Error('The saved case snapshot does not match this Flow QA report.');
-  const suite = JSON.parse(snapshot);
+  const suite = parseSavedJson(snapshot);
   if (report.schemaVersion === 'flow-qa/journey-report-1') return readJourney(suite, report, caseId);
   if (!Array.isArray(report.cases)) throw new Error('Unsupported Flow QA run report format.');
   if (suite?.schemaVersion !== 'flow-qa/suite-1' || suite.id !== report.suiteId || !Array.isArray(suite.cases)) {
@@ -145,7 +154,7 @@ async function record(replay, output, binaries = {}) {
   let useLegacyTsx = false;
   let tsx;
 
-  if (existsSync(runtimeCompiled)) {
+  if (existsSync(runtimeCompiled) && existsSync(join(runtime, 'dist', 'runtime', 'recording-privacy'))) {
     try {
       playwright = fromRuntime.resolve('playwright/test');
       runnerArgs = [runtimeCompiled];
@@ -198,13 +207,22 @@ async function record(replay, output, binaries = {}) {
       childEnv.DEMO_VIDEO_FFPROBE = resolveFfprobe(binaries.ffprobe, process.env, { cwd: process.cwd() });
     }
     const run = spawnSync(process.execPath, runnerArgs, {
-      cwd: temporary, encoding: 'utf8', timeout: 300000,
+      cwd: temporary, stdio: 'ignore', timeout: 300000,
       env: childEnv,
     });
     if (run.error) throw run.error;
-    if (run.status !== 0 && run.status !== 2) throw new Error('Demo Video could not finish the recording. ' + run.stderr.trim());
+    if (run.status !== 0 && run.status !== 2) throw new Error('Demo Video could not finish the recording. ' + (run.signal ?? 'exit code ' + run.status));
     const outputArtifact = replay.format === 'webm' ? 'captioned.webm' : 'captioned.mp4';
-    await copyFile(join(temporary, outputArtifact), output, constants.COPYFILE_EXCL);
+    const destination = await open(output, 'wx', 0o600);
+    try {
+      await pipeline(createReadStream(join(temporary, outputArtifact)), destination.createWriteStream());
+    } catch (error) {
+      await destination.close();
+      await rm(output, { force: true });
+      throw error;
+    } finally {
+      await destination.close();
+    }
     return run.status === 0 ? 'passed' : 'failed';
   } finally {
     await rm(temporary, { recursive: true, force: true });
@@ -219,6 +237,7 @@ try {
       help: { type: 'boolean', short: 'h' }, case: { type: 'string' }, out: { type: 'string' },
       lang: { type: 'string', default: 'en' }, format: { type: 'string', default: 'mp4' }, 'dry-run': { type: 'boolean' },
       ffmpeg: { type: 'string' }, ffprobe: { type: 'string' },
+      'allow-remote': { type: 'boolean' }, 'mask-selector': { type: 'string', multiple: true },
     },
   });
   if (values.help) {
@@ -246,12 +265,19 @@ try {
     if (journey && values.format === 'webm') {
       throw new Error('Multi-clip journey stitching requires MP4 output with FFmpeg (--format mp4). WebM fallback (--format webm) is only supported for single-target web replays.');
     }
-    const targets = journey ? replay.phases.map(phase => phase.target).join(' → ') : replay.target;
+    const maskSelectors = values['mask-selector'] ?? [];
+    if (maskSelectors.length > 100 || maskSelectors.some(selector => !selector.trim() || selector.length > 500 || /[{}]/.test(selector))) {
+      throw new Error('Pass up to 100 CSS selectors as recording masks.');
+    }
+    const targets = journey ? replay.phases.map(phase => phase.target).join(' → ') : new URL(replay.target).origin;
     console.log('Flow QA ' + replay.originalRun + ' · ' + values.case + ' · ' + targets + ' · original ' + replay.originalStatus);
     if (!values['dry-run']) {
+      if (!journey && !isLoopback(new URL(replay.target)) && values['allow-remote'] !== true) {
+        throw new Error('Remote web replay requires --allow-remote after confirming the test environment.');
+      }
+      if (journey && maskSelectors.length) throw new Error('Masks apply during web recording. Review or edit saved journey clips before sharing.');
       if (journey && !replay.recorded) throw new Error('This journey report was saved without screen recording.');
-      process.umask(0o077);
-      const outcome = await record({ ...replay, language: values.lang, format: values.format }, output, {
+      const outcome = await record({ ...replay, language: values.lang, format: values.format, maskSelectors }, output, {
         ffmpeg: values.ffmpeg, ffprobe: values.ffprobe,
       });
       console.log((journey ? 'Recorded QA ' : 'Replay ') + outcome + ' · ' + output);

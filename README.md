@@ -46,6 +46,14 @@ Place `suite.json` and `qa-report.json` in `saved-run`. Demo Video runs on its o
 
 For a saved cross-environment journey, the same command renders the captured admin, app, and web footage in order. It uses the recorded QA outcome and caption timings. The two JSON files contain the whole recorded journey, including the clips.
 
+## Recording privacy
+
+Use synthetic test data and a dedicated recording profile. `--dry-run` checks the saved input without opening the site and reports its origin. Live web replay defaults to loopback. Use `--allow-remote` (`allowRemote: true` in the API) after reviewing the exact remote HTTPS test target and actions. Main-page navigation stays on the reviewed origin. The app may load other resources during replay.
+
+Text inputs, textareas, editable areas, and sections marked `[data-qa-private]` are hidden during browser recording. Add repeatable `--mask-selector '.customer-address'` options or pass `maskSelectors: ['.customer-address']` to conceal other rendered areas. Mark the host around sensitive shadow DOM or canvas content. Review every output before sharing, including popups, dynamic content, captions, and saved journey clips. A stitched journey uses its existing pixels with the local report and suite.
+
+Replay uses a private temporary workspace and deletes it when the export finishes. The output is created with owner-only permissions on POSIX. Keep raw clips, `cuts.json`, browser profiles, and skill-install backups outside shared or synchronized folders. Set a retention period and delete the videos, local inputs, recording directory, and any copies or backups when they expire.
+
 ## Programmatic API
 
 `@ihyeon/demo-video` exposes dual ESM and CommonJS entrypoints with TypeScript declarations (`.d.ts`):

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -119,6 +121,7 @@ test('programmatic replayFlowQa supports dryRun and produces a valid H.264 MP4 w
     assert.equal(recorded.format, 'mp4');
     assert.equal(recorded.outcome, 'passed');
     assert.equal(recorded.exitCode, 0);
+    if (process.platform !== 'win32') assert.equal((await stat(outPath)).mode & 0o777, 0o600);
     const probe = JSON.parse(execFileSync(esmApi.resolveFfprobe(), [
       '-v', 'error', '-select_streams', 'v:0',
       '-show_entries', 'stream=codec_name,width,height,r_frame_rate:format=duration',
@@ -227,6 +230,47 @@ test('Korean/CJK caption fallback stack and --format webm replay succeed without
     assert.deepEqual(cliBytes.subarray(0, 4), ebmlMagic, 'Expected EBML/WebM magic bytes 1a 45 df a3 from CLI');
   } finally {
     await site.close();
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+
+test('web replay requires remote opt-in and refuses a cross-origin navigation through local redirects', { timeout: 30_000 }, async () => {
+  const work = await mkdtemp(join(tmpdir(), 'demo-video-private-'));
+  const outPath = join(work, 'private.webm');
+  const options = { runDir: work, caseId: 'TC-PRIVATE', outPath, format: 'webm' as const };
+  let foreignRequests = 0;
+  const foreign = createServer((_request, response) => { foreignRequests++; response.end('not the test site'); });
+  const site = createServer((request, response) => {
+    response.writeHead(302, { location: request.url === '/first' ? '/second' : `http://127.0.0.1:${(foreign.address() as AddressInfo).port}/` });
+    response.end();
+  });
+  try {
+    await Promise.all([foreign, site].map(server => new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))));
+    const snapshot = JSON.stringify({
+      schemaVersion: 'flow-qa/suite-1', id: 'privacy-replay', cases: [{ id: 'TC-PRIVATE', steps: [
+        { type: 'open', path: '/first' }, { type: 'assertUrl', expected: '/second' },
+      ] }],
+    });
+    await writeFile(join(work, 'suite.json'), snapshot);
+    const saveReport = (url: string) => writeFile(join(work, 'qa-report.json'), JSON.stringify({
+      schemaVersion: 'flow-qa/report-1', runId: randomUUID(), suiteId: 'privacy-replay',
+      suiteHash: createHash('sha256').update(snapshot).digest('hex'), target: { url },
+      cases: [{ id: 'TC-PRIVATE', status: 'passed', attempts: [{ status: 'passed' }] }],
+    }));
+    await writeFile(join(work, 'qa-report.json'), '<qa-private@example.test>');
+    await assert.rejects(esmApi.replayFlowQa({ ...options, dryRun: true }), { message: 'Invalid saved Flow QA JSON.' });
+    await saveReport('https://preview.example.test/customer-id-57');
+    const planned = await esmApi.replayFlowQa({ ...options, dryRun: true });
+    assert.deepEqual(planned.targets, ['https://preview.example.test']);
+    await assert.rejects(esmApi.replayFlowQa(options), /requires --allow-remote/);
+
+    await saveReport(`http://127.0.0.1:${(site.address() as AddressInfo).port}`);
+    await assert.rejects(esmApi.replayFlowQa(options), /could not finish the recording/);
+    assert.equal(foreignRequests, 0);
+    await assert.rejects(stat(outPath), { code: 'ENOENT' });
+  } finally {
+    await Promise.all([foreign, site].map(server => new Promise<void>(resolve => server.close(() => resolve()))));
     await rm(work, { recursive: true, force: true });
   }
 });

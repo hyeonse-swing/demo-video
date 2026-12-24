@@ -25,6 +25,7 @@ type Replay = {
   steps: Step[];
   language: Language;
   format?: Format;
+  maskSelectors?: string[];
   originalStatus: SavedStatus;
 };
 
@@ -191,20 +192,42 @@ async function replaySteps(page: Page, replay: Replay, liveOverlay: boolean) {
   return { passed, captions };
 }
 
+async function limitPrimaryNavigation(page: Page, origin: string): Promise<() => void> {
+  // Chromium pauses each hop, including redirects that Playwright context routing skips.
+  const session = await page.context().newCDPSession(page);
+  const { frameTree } = await session.send('Page.getFrameTree');
+  let refused = false;
+  session.on('Fetch.requestPaused', ({ request, requestId, frameId }) => {
+    if (frameId === frameTree.frame.id && new URL(request.url).origin !== origin) {
+      refused = true;
+      void session.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {});
+    } else {
+      void session.send('Fetch.continueRequest', { requestId }).catch(() => {});
+    }
+  });
+  await session.send('Fetch.enable', { patterns: [{ resourceType: 'Document', requestStage: 'Request' }] });
+  return () => {
+    if (refused) throw new Error('Replay navigation left the configured test origin.');
+  };
+}
+
 async function main() {
   const replay: Replay = JSON.parse(await readFile('case.json', 'utf8'));
   const format: Format = replay.format === 'webm' ? 'webm' : 'mp4';
   const liveOverlay = format === 'webm';
-  await mkdir('video');
+  await mkdir('video', { mode: 0o700 });
   const context = await startRecording({
     profileDir: 'profile', outDir: 'video', overlayPath: defaultOverlayPath,
     viewport: replayViewport, isolateCaptionText: true, followPopups: false,
+    maskSelectors: replay.maskSelectors, blockServiceWorkers: true,
   });
   try {
     const page = context.pages()[0] ?? await context.newPage();
     page.setDefaultTimeout(15_000);
+    const verifyOrigin = await limitPrimaryNavigation(page, new URL(replay.target).origin);
     const { passed, captions } = await replaySteps(page, replay, liveOverlay);
     const sidecar = await finish(context, 'video');
+    verifyOrigin();
     if (format === 'webm') {
       const [segment] = JSON.parse(await readFile(sidecar, 'utf8')) as { file?: string }[];
       if (!segment?.file) throw new Error('The replay has no playable video.');

@@ -1,7 +1,7 @@
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sleep } from './human.js';
 import { resolveFfmpeg } from './ffmpeg.mjs';
@@ -67,6 +67,9 @@ type RecordingOptions = {
   viewport?: { width: number; height: number };
   isolateCaptionText?: boolean;
   followPopups?: boolean;
+  maskSelectors?: readonly string[];
+  /** Only used for automatic replays, whose recorded documents stay on a reviewed origin. */
+  blockServiceWorkers?: boolean;
   stepLabel?: (step: number) => string;
 } & (
   | { profileDir: string; storageState?: never }
@@ -95,6 +98,20 @@ export function recordingOffset(page: Page) {
   return elapsed(segment);
 }
 
+const privateElements = [
+  'input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"])',
+  'textarea', '[contenteditable]:not([contenteditable="false"])', '[data-qa-private]',
+];
+
+function installMasks(selectors: readonly string[]) {
+  // A constructed stylesheet works under strict style-src and preserves element layout.
+  const sheet = new CSSStyleSheet();
+  for (const selector of selectors) {
+    sheet.insertRule(selector + ' { opacity: 0 !important; }');
+  }
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+}
+
 export async function startRecording(opts: RecordingOptions) {
   assertSupportedNode();
   const viewport = opts.viewport ?? DEFAULT_VIEWPORT;
@@ -102,8 +119,16 @@ export async function startRecording(opts: RecordingOptions) {
     throw new Error('Recording viewport width and height must be integers of at least 2 pixels.');
   }
 
+  const selectors = [...privateElements, ...(opts.maskSelectors ?? [])];
+  if (selectors.some(selector => typeof selector !== 'string' || !selector.trim() || /[{}]/.test(selector))) {
+    throw new Error('Recording masks must be CSS selectors.');
+  }
   const overlay = overlaySource(opts.overlayPath, opts.brand, opts.isolateCaptionText);
-  const videoOptions = { viewport, recordVideo: { dir: opts.outDir, size: viewport } };
+  mkdirSync(opts.outDir, { recursive: true, mode: 0o700 });
+  const clips = mkdtempSync(join(opts.outDir, '.demo-video-clips-'));
+  const videoOptions = { viewport, recordVideo: { dir: clips, size: viewport },
+    ...(opts.blockServiceWorkers ? { serviceWorkers: 'block' as const } : {}) };
+  const maskSource = '(' + installMasks.toString() + ')(' + JSON.stringify(selectors) + ')';
   let browser: Browser | undefined;
   let context: BrowserContext | undefined;
   try {
@@ -115,11 +140,21 @@ export async function startRecording(opts: RecordingOptions) {
     } else {
       context = await chromium.launchPersistentContext(opts.profileDir, { ...videoOptions, headless: true });
     }
-    // This runs in every new document, including tabs and popups.
+    // Validate custom selectors on the blank document before recording app content.
+    const blank = context.pages()[0] ?? await context.newPage();
+    if (context.pages().some(page => page.url() !== 'about:blank')) {
+      throw new Error('Start with a recording profile whose tabs are closed.');
+    }
+    try { await blank.evaluate(installMasks, selectors); }
+    catch { throw new Error('Recording masks must be valid CSS selectors.'); }
+    await context.addInitScript({ content: maskSource });
     await context.addInitScript({ content: overlay });
+    // The fresh storage-state context should still let the caller create its first page.
+    if (opts.storageState) await blank.close();
   } catch (error) {
     await context?.close().catch(() => {});
     await browser?.close().catch(() => {});
+    rmSync(clips, { recursive: true, force: true });
     throw error;
   }
 
@@ -207,13 +242,16 @@ export async function finish(context: BrowserContext, outDir: string) {
     .filter((s) => s.seg.file && s.end! > s.start)
     .map((s) => ({ file: s.seg.file!, start: s.start, end: s.end!, cuts: s.seg.cuts }));
   const path = join(outDir, 'cuts.json');
-  writeFileSync(path, JSON.stringify(sidecar, null, 2));
+  for (const file of new Set(recording.segments.map(seg => seg.file))) {
+    if (file && existsSync(file)) chmodSync(file, 0o600);
+  }
+  writeFileSync(path, JSON.stringify(sidecar, null, 2), { flag: 'wx', mode: 0o600 });
   return path;
 }
 
 export function assemble(sidecarPath: string, output: string, ffmpeg = resolveFfmpeg()) {
   const sidecar: { file: string; start: number; end: number; cuts: Cut[] }[] = JSON.parse(readFileSync(sidecarPath, 'utf8'));
-  const args: string[] = ['-y'];
+  const args: string[] = ['-v', 'error', '-y'];
   const filters: string[] = [];
   const labels: string[] = [];
   let n = 0;
@@ -235,7 +273,15 @@ export function assemble(sidecarPath: string, output: string, ffmpeg = resolveFf
   });
   if (!n) throw new Error('The recording has no playable spans after applying cuts.');
   filters.push(`${labels.join('')}concat=n=${n}:v=1:a=0[out]`);
-  args.push('-filter_complex', filters.join(';'), '-map', '[out]',
-    '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output);
-  execFileSync(ffmpeg, args, { stdio: 'inherit', timeout: 5 * 60_000 });
+  const temporary = mkdtempSync(join(dirname(output), '.demo-video-export-'));
+  try {
+    const movie = join(temporary, basename(output));
+    args.push('-filter_complex', filters.join(';'), '-map', '[out]',
+      '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', movie);
+    execFileSync(ffmpeg, args, { stdio: 'inherit', timeout: 5 * 60_000 });
+    chmodSync(movie, 0o600);
+    renameSync(movie, output);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
 }
